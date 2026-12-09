@@ -56,7 +56,7 @@ Use installation folder `Mazrim_Raid_Frames` and repository branch `main`.
 For manual installation, copy the `Mazrim_Raid_Frames` folder into
 `Documents/AAClassic/Addon/` and add `Mazrim_Raid_Frames` to `Addon/addons.txt`.
 Use the UPDATE ZIP to replace matching files in an existing installation.
-Fully restart the game after updating, then confirm 0.2.95 in the settings.
+After updating, open the in-game Addon Settings and refresh your addons. Confirm version 0.2.95 in Raid Frames settings.
 
 ## Known limitations
 
