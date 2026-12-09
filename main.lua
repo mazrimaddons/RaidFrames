@@ -1,5 +1,5 @@
 -- Standalone lifecycle. Shared data reader and renderer are first-party modules.
-local addon={name="Mazrim Raid Frames",author="Mazrim",version="0.2.94",
+local addon={name="Mazrim Raid Frames",author="Mazrim",version="0.2.95",
   desc="Self/target frames. Preview build."}
 local current,generation,opening=nil,0,false
 local function member(object,key)
@@ -24,7 +24,7 @@ local function closeState(s)
   end
   -- These services own no widgets, listeners or jobs. Revoke their retained
   -- closures even if an optional pure close fails; critical cleanup continues.
-  for _,key in ipairs({"trace","selection","auraSource","returnTarget","localMarker","nativeVisibility"})do
+  for _,key in ipairs({"trace","selection","auraSource","returnTarget","localMarker","nativeVisibility","partyVisibility"})do
     local service=s[key];s[key]=nil
     local closeService=member(service,"close")
     if type(closeService)=="function"then pcall(closeService)end
@@ -91,6 +91,7 @@ local function open()
     local selectionOK,Selection=pcall(require,"Mazrim_Raid_Frames/standalone/selection")
     local auraOK,AuraSource=pcall(require,"Mazrim_Raid_Frames/standalone/aura_source")
     local traceOK,Trace=pcall(require,"Mazrim_Raid_Frames/shared/target_trace")
+    local partyOK,PartyVisibility=pcall(require,"Mazrim_Raid_Frames/standalone/party_visibility")
     if viewOK and type(View)=="table"and(View.targetBuffPolicyContract~=3 or View.prioritySizeContract~=1)then restartMessage(api);return false end
     if not ownOK or type(Ownership)~="table"or Ownership.contract~=1 or type(Ownership.new)~="function"
       or not dataOK or type(Native)~="table"or Native.memberClassContract~=1 or Native.memberContract~=1 or Native.memberManaContract~=1 or Native.slotMetadataContract~=1 or Native.targetValidationContract~=1 or Native.distanceContract~=1 or Native.memberDisplayContract~=1 or Native.memberRoleContract~=1 or Native.memberAuraContract~=1 or Native.resourceEventDiagnosticContract~=1 or Native.resourceEventComparisonContract~=1 or type(Native.newResourceEventComparison)~="function"or type(Native.newResourceEventDiagnostic)~="function"or type(Native.new)~="function"
@@ -101,6 +102,7 @@ local function open()
       or not selectionOK or type(Selection)~="table"or Selection.contract~=1 or type(Selection.new)~="function"
       or not viewOK or View.effectRulesContract~=1 or View.effectPriorityContract~=1 or View.selectedOnlyContract~=1 or View.targetTraceContract~=1 or View.nameRefreshModeContract~=1 or View.adaptiveEffectsContract~=1 or View.expandedStylesContract~=1 or View.colourPickerContract~=1 or View.alwaysShiftDragContract~=1 or View.tooltipLayerContract~=1 or View.roleIconToggleContract~=1 or View.inputRecoveryContract~=1 or View.overhaulContract~=1 or Native.targetAuraDepthContract~=1
       or not traceOK or type(Trace)~="table"or Trace.contract~=1 or Trace.saveFormatContract~=1 or type(Trace.new)~="function"
+      or not partyOK or type(PartyVisibility)~="table"or PartyVisibility.contract~=1 or type(PartyVisibility.new)~="function"
       or not auraOK or type(AuraSource)~="table"or AuraSource.contract~=1 or AuraSource.memberAuraContract~=1 or AuraSource.targetObservationContract~=1 or AuraSource.targetAuraDepthContract~=1 or type(AuraSource.new)~="function"then restartMessage(api);return false end
     generation=generation+1;local stamp=generation
     s={live=true,starting=true}
@@ -165,6 +167,10 @@ local function open()
     local targetAttempt
     if capability and available==true then targetAttempt=target.attempt end
     local nativeControls={selection=selection,auraSource=auraSource,trace=trace,rememberControls=true,firstUseWelcome=true}
+    local partyVisibility=PartyVisibility.new(ADDON,member(UIC,"RAID_MANAGER"),alive)
+    s.partyVisibility=partyVisibility
+    partyVisibility.readEyes()
+    nativeControls.partyVisibility=partyVisibility
     local visibilityOK,Visibility=pcall(require,"Mazrim_Raid_Frames/standalone/native_visibility")
     if visibilityOK and type(Visibility)=="table"and Visibility.contract==1 then
       local function visibilityAlive()

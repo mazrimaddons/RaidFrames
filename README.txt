@@ -10,6 +10,12 @@ Keep your raid organised and important information easy to see.
 - Native raid-management access, saved profiles and profile sharing.
 - A one-time welcome card for new installations.
 
+Version 0.2.95
+
+Click the eye beside a party in the game's Raid Info window to hide or show
+the same numbered group in Raid Frames. The number follows your custom layout,
+so Party 2's eye controls your Party 2 even when it contains different members.
+
 Version 0.2.94
 
 Priority frames can now use a different size from the main raid frames. Open
@@ -50,7 +56,7 @@ Use installation folder `Mazrim_Raid_Frames` and repository branch `main`.
 For manual installation, copy the `Mazrim_Raid_Frames` folder into
 `Documents/AAClassic/Addon/` and add `Mazrim_Raid_Frames` to `Addon/addons.txt`.
 Use the UPDATE ZIP to replace matching files in an existing installation.
-Fully restart the game after updating, then confirm 0.2.94 in the settings.
+Fully restart the game after updating, then confirm 0.2.95 in the settings.
 
 Known limitations
 
