@@ -25,7 +25,9 @@ local Materials=require("Mazrim_Raid_Frames/shared/materials")
 local StudioSkin=require("Mazrim_Raid_Frames/standalone/studio_skin")
 local StudioPalette=require("Mazrim_Raid_Frames/standalone/studio_palette")
 local Foundation=require("Mazrim_Raid_Frames/shared/foundation")
-local V={colourPickerContract=Picker.contract==1 and Studio.colourPickerContract==1 and 1 or 0,roleIconToggleContract=Preferences.roleIconToggleContract==1 and R.roleIconToggleContract==1 and 1 or 0,alwaysShiftDragContract=C.alwaysShiftDragContract==1 and Studio.alwaysShiftDragContract==1 and 1 or 0,tooltipLayerContract=Studio.tooltipLayerContract==1 and 1 or 0,overhaulContract=Foundation.overhaulContract==1 and StudioPalette.overhaulContract==1 and C.overhaulContract==1 and P.overhaulContract==1 and Studio.overhaulContract==1 and R.tintCandidatesContract==1 and Auras.tintCandidatesContract==1 and R.visualOverhaulContract==1 and Preferences.overhaulContract==1 and S.overhaulContract==1 and S.managerDataContract==1 and StudioSkin.overhaulContract==1 and Colours.overhaulContract==1 and Watch.frameRulesContract==1 and Auras.frameRulesContract==1 and Library.frameRulesContract==1 and 1 or 0,raidAdapterContract=1,version="0.2.94",slotMetadataContract=R.offlineStatusContract==1 and 1 or 0,
+local PARTY_VISIBILITY_EVENT="TOGGLE_RAID_FRAME_PARTY"
+local PARTY_VISIBILITY_RESYNC={TEAM_MEMBERS_CHANGED=true,ENTERED_WORLD=true}
+local V={colourPickerContract=Picker.contract==1 and Studio.colourPickerContract==1 and 1 or 0,roleIconToggleContract=Preferences.roleIconToggleContract==1 and R.roleIconToggleContract==1 and 1 or 0,alwaysShiftDragContract=C.alwaysShiftDragContract==1 and Studio.alwaysShiftDragContract==1 and 1 or 0,tooltipLayerContract=Studio.tooltipLayerContract==1 and 1 or 0,overhaulContract=Foundation.overhaulContract==1 and StudioPalette.overhaulContract==1 and C.overhaulContract==1 and P.overhaulContract==1 and Studio.overhaulContract==1 and R.tintCandidatesContract==1 and Auras.tintCandidatesContract==1 and R.visualOverhaulContract==1 and Preferences.overhaulContract==1 and S.overhaulContract==1 and S.managerDataContract==1 and StudioSkin.overhaulContract==1 and Colours.overhaulContract==1 and Watch.frameRulesContract==1 and Auras.frameRulesContract==1 and Library.frameRulesContract==1 and 1 or 0,raidAdapterContract=1,version="0.2.95",slotMetadataContract=R.offlineStatusContract==1 and 1 or 0,
   prioritySizeContract=C.prioritySizeContract==1 and P.prioritySizeContract==1 and Studio.prioritySizeContract==1 and S.prioritySizeContract==1 and Preferences.prioritySizeContract==1 and ProfileShare.prioritySizeContract==1 and 1 or 0,
   inputRecoveryContract=B.pointerSpaceContract==1 and type(B.mouse)=="function"and type(B.offset)=="function"
     and R.surfaceIsolationContract==1 and 1 or 0,
@@ -119,6 +121,15 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
   local auraSource=B.member(nativeControls,"auraSource")
   local localMarker=B.member(nativeControls,"localMarker")
   local raidTracker=B.member(nativeControls,"raidTracker")
+  local partyVisibility=B.member(nativeControls,"partyVisibility")
+  local function party_hidden(group,plan)
+    return partyVisibility and type(group)=="number"and plan and plan.mode=="live"
+      and plan.data.source=="raid"and partyVisibility.isHidden(group)==true
+  end
+  local function hidden_cell(cell)
+    local rect=cell and cell.rect
+    return rect and rect.panel~="priority"and party_hidden(rect.group,s.last_plan)
+  end
   s.raidAlerts=RaidAlerts.new()
   local trace=B.member(nativeControls,"trace")
   if type(trace)~="table"or trace.contract~=1 then trace=nil end
@@ -1879,7 +1890,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
   function s.begin_member_drag(cell)
     if s.member_drag or s.member_drag_finishing or s.aux_drag or s.dragging or s.settings_moving or s.colour_picker or s.reset_pending or not owner_alive()or s.controller.mode~="live"then return false end
     local row=cell and cell.row;local plan=s.last_plan
-    if not row or not plan or not MemberLayout.unique(plan.data.rows,row)then return false end
+    if not row or not plan or hidden_cell(cell)or not MemberLayout.unique(plan.data.rows,row)then return false end
     local rows=plan.data.rows
     local projection=MemberLayout.project(rows,s.controller.config.options.member_layout)
     if not projection then return false end
@@ -1933,7 +1944,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
       local p=plan.priority
       local occupied=p and t.x<p.x+p.width and t.x+t.w>p.x and t.y<p.y+p.height and t.y+t.h>p.y or false
       for _,prior in ipairs(d.targets)do if prior.x==t.x and prior.y==t.y then occupied=true;break end end
-      if not occupied and t.x>=0 and t.y>=0 and t.x+t.w<=plan.screen_w and t.y+t.h<=plan.screen_h then
+      if not occupied and not party_hidden(t.group,plan)and t.x>=0 and t.y>=0 and t.x+t.w<=plan.screen_w and t.y+t.h<=plan.screen_h then
         d.targets[#d.targets+1]=t
         local id=#d.ghosts+1;s.drop_ghosts=s.drop_ghosts or{};local o=s.drop_ghosts[id]
         if not o then o=label("member_drop_"..id,s.drop_root,10);s.drop_ghosts[id]=o;call(o,"EnablePick",false)end
@@ -2002,10 +2013,15 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
       trace_record("LEAVE",{entry=s.trace_entry,token=cell.row and cell.row.token,expected=cell.row and cell.row.identity,painting=s.painting==true})
       if s.pointer_cell==cell.input then s.pointer_cell=nil;s.pointer_pressed=false;s.click_ticket=nil;s.hover.leave() end
     end))
-    critical(cell.input,"SetHandler","OnMouseDown",guarded(function()if returnTarget then returnTarget.cancel()end;if not s.dragging and not s.aux_drag then s.drag_click_block=nil end;s.pointer_pressed=true;s.dock_repair_serial=(s.dock_repair_serial or 0)+1;s.hover.leave()end))
+    critical(cell.input,"SetHandler","OnMouseDown",guarded(function()
+      if hidden_cell(cell)then return end
+      if returnTarget then returnTarget.cancel()end
+      if not s.dragging and not s.aux_drag then s.drag_click_block=nil end
+      s.pointer_pressed=true;s.dock_repair_serial=(s.dock_repair_serial or 0)+1;s.hover.leave()
+    end))
     critical(cell.input,"SetHandler","OnMouseUp",guarded(function()s.pointer_pressed=false;finish_drag()end))
     if s.drag_ready then cell.drag_bound=bind_drag(cell.input,function()
-      return cell.row~=nil and cell.rect~=nil and s.cache[cell.root] and s.cache[cell.root].Show==true
+      return cell.row~=nil and cell.rect~=nil and not hidden_cell(cell)and s.cache[cell.root] and s.cache[cell.root].Show==true
     end);if not cell.drag_bound then s.drag_ready=false end end
     return cell
   end
@@ -2013,7 +2029,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     local function ready()
       if not owner_alive()or not s.visible or s.settings_open or s.dragging or s.aux_drag or s.controller.mode~="live"
         or epoch~=s.input_epoch or s.pointer_cell~=cell.input
-        or(ticket and s.click_ticket~=ticket)or not cell.row or cell.row.identity~=row.identity or cell.row.token~=row.token then return nil end
+        or(ticket and s.click_ticket~=ticket)or not cell.row or hidden_cell(cell)or cell.row.identity~=row.identity or cell.row.token~=row.token then return nil end
       return cell.rect,s.last_plan
     end
     return function()
@@ -2046,7 +2062,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     end
   end
   function s.enter_cell(cell)
-    if not owner_alive()or not s.visible or not cell.row or not cell.rect then return end
+    if not owner_alive()or not s.visible or not cell.row or not cell.rect or hidden_cell(cell)then return end
     s.trace_entry=s.trace_entry+1
     trace_record("ENTER",{entry=s.trace_entry,token=cell.row.token,expected=cell.row.identity,painting=s.painting==true,dispatch=not s.painting})
     s.pointer_cell=cell.input;s.click_ticket=nil
@@ -2055,7 +2071,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     s.hover.update(row,B.now(api),pointer_guard(cell,row,s.input_epoch),cell.input,not s.painting)
   end
   function s.click_cell(cell,buttonName)
-    if s.drag_click_block or s.aux_drag or s.member_drag then return false end
+    if s.drag_click_block or s.aux_drag or s.member_drag or hidden_cell(cell)then return false end
     if buttonName=="RightButton"then
       local opened,handled=s.open_marker_menu(cell)
       if opened or handled then return true end
@@ -2089,12 +2105,13 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
   function s.open_marker_menu(cell)
     if not owner_alive()or not s.visible or(s.settings_open and not(cell and cell.rect and cell.rect.panel=="priority"))or s.dragging or s.aux_drag
       or s.controller.mode~="live"or not cell or not cell.row or(not I.accepts(cell.row.identity)and not MemberLayout.unique(s.last_plan and s.last_plan.data.rows or{},cell.row))then return false end
-    local row=cell.row;local ticket={identity=row.identity,slot=row.slot,token=row.token,resume=s.hover_enabled or s.hover.armed,name=row.name,priority=cell.rect and cell.rect.panel=="priority"}
+    local row=cell.row;local ticket={identity=row.identity,slot=row.slot,token=row.token,resume=s.hover_enabled or s.hover.armed,name=row.name,priority=cell.rect and cell.rect.panel=="priority",group=cell.rect and cell.rect.group}
     cancel_input()
     if not owner_alive()or not s.visible or cell.row~=row then return false end
     s.marker_menu_subject=ticket
     local function valid()
-      if not owner_alive()or not s.visible or(s.settings_open and not ticket.priority)or s.dragging or s.marker_menu_subject~=ticket then return false end
+      if not owner_alive()or not s.visible or(s.settings_open and not ticket.priority)or s.dragging or s.marker_menu_subject~=ticket
+        or(not ticket.priority and party_hidden(ticket.group,s.last_plan))then return false end
       local n=0;for _,r in ipairs(s.last_plan and s.last_plan.data.rows or{})do if r.identity==ticket.identity and r.token==ticket.token and r.name==ticket.name and r.slot==ticket.slot and(I.accepts(ticket.identity)or MemberLayout.unique(s.last_plan.data.rows,r))then n=n+1 end end
       return n==1
     end
@@ -2645,6 +2662,17 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     local w,h=B.extent(api)
     local v,err=s.controller.screen(w,h,s.priority_drop_active==true)
     if not v then s.painting=false;B.log(api,err=="SCREEN_TOO_SMALL"and"Screen too small; minimum 680 x 400."or("Layout could not be displayed: "..(err or"unknown")..". Reopen Raid Frames to retry."));s.hide();return false end
+    local mainEmpty=#v.grid.cells==0
+    -- Group is the rendered party number after custom ordering. Keep the
+    -- roster and the original geometry for visible groups and Priority.
+    if partyVisibility and v.mode=="live"and v.data.source=="raid"then
+      local cells=v.grid.cells;local visible=0
+      for i=1,#cells do
+        local rect=cells[i]
+        if not party_hidden(rect.group,v)then visible=visible+1;cells[visible]=rect end
+      end
+      for i=visible+1,#cells do cells[i]=nil end
+    end
     local framesShown=s.controller.config.visibility.frames~=false
     s.last_plan=v;s.paint_count=s.paint_count+1
     local visualNow=B.now(api)
@@ -2700,13 +2728,13 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
           place(bg,o,10,2,32,28);show(bg,true)
         else s.failed=true end
       end
-      place(o,s.root,group.x,group.y,34,19);text(o,group.text.."");show(o,framesShown and v.mode~="preview")
+      place(o,s.root,group.x,group.y,34,19);text(o,group.text.."");show(o,framesShown and v.mode~="preview"and not party_hidden(group.text,v))
     end
     else for i=1,#s.group_labels do show(s.group_labels[i],false)end end
     for i=#v.groups+1,#s.group_labels do show(s.group_labels[i],false) end
-    place(s.empty_label,s.root,0,#v.grid.cells==0 and 26 or 0,v.width-52,18)
+    place(s.empty_label,s.root,0,mainEmpty and 26 or 0,v.width-52,18)
     text(s.empty_label,v.mode=="preview" and "PREVIEW" or "Raid --")
-    show(s.empty_label,framesShown and(#v.grid.cells==0 or v.mode=="preview"))
+    show(s.empty_label,framesShown and(mainEmpty or v.mode=="preview"))
     local mx,my
     local mok,a,b=B.mouse(api,owner_alive);if mok then mx=a;my=b end
     s.pointer_x=mx;s.pointer_y=my
@@ -2799,7 +2827,13 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
       end,overKey,false)
     end
     if not s.active or not s.visible or not s.root then s.painting=false;return false end
-    for _,c in ipairs(s.cells)do if c.used~=s.paint_count or not framesShown then c.row=nil;c.rect=nil;show(c.root,false)end end
+    for _,c in ipairs(s.cells)do
+      if c.used~=s.paint_count or not framesShown then
+        c.row=nil;c.rect=nil
+        optional_input(c.input,"EnablePick",false);optional_input(c.input,"Clickable",false)
+        show(c.root,false)
+      end
+    end
     for _,panel in ipairs({"main","priority"})do
       if lowerPanels[panel]and owner_alive()then call(panel=="priority"and s.priority_root or s.root,"Lower")end
     end
@@ -2811,6 +2845,22 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     s.painting=false
     if s.failed then s.fault();return false end
     return true
+  end
+  function s.refreshPartyVisibility()
+    local plan=s.last_plan
+    if not owner_alive()or not s.visible or not plan or plan.mode~="live"or plan.data.source~="raid"then return false end
+    if s.member_drag then
+      local resume=s.member_drag.resume
+      s.end_member_drag(false,true)
+      if resume and owner_alive()and s.visible then
+        s.hover_enabled=true
+        if not s.settings_open then s.hover_enabled=s.hover.arm()==true end
+      end
+    end
+    local ticket=s.marker_menu_subject
+    if ticket and not ticket.priority and party_hidden(ticket.group,plan)then s.close_marker_menu(true)end
+    s.hover.leave();s.hover_rect=nil;s.pointer_cell=nil;s.pointer_pressed=false;s.click_ticket=nil
+    return s.refresh()
   end
   function s.hide()
     s.profile_share=nil;s.profile_load=nil;s.alert_warning=nil;s.target_effects=nil
@@ -2839,6 +2889,11 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
   end
   function s.tick()
     if not s.active then return end
+    if s.party_visibility_read_pending then
+      s.party_visibility_read_pending=false
+      local ok,changed=pcall(partyVisibility.readEyes)
+      if ok and changed==true then s.refreshPartyVisibility()end
+    end
     local now=B.now(api)
     if s.aux_drag and s.aux_drag.kind=="dock"then
       local ok,shift=call(B.member(api,"Input"),"IsShiftKeyDown")
@@ -3386,7 +3441,25 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     local register=B.member(driver,"RegisterEvent");local release=B.member(driver,"ReleaseHandler");local attach=B.member(driver,"SetHandler")
     if owner_alive()and s.driver==driver and not s.failed and type(register)=="function"and type(release)=="function"and type(attach)=="function"then
       s.handlers[driver][#s.handlers[driver]+1]="OnEvent"
-      local attached,value=pcall(attach,driver,"OnEvent",function(_,event,channel,targetType,_,sender,message)
+      local attached,value=pcall(attach,driver,"OnEvent",function(first,event,channel,targetType,_,sender,message)
+        if partyVisibility and owner_alive()then
+          if first==PARTY_VISIBILITY_EVENT or PARTY_VISIBILITY_RESYNC[first]then
+            event,channel,targetType=first,event,channel
+          end
+          if event==PARTY_VISIBILITY_EVENT then
+            if channel==nil and targetType==nil then
+              local payload=arg
+              channel=B.member(payload,1);targetType=B.member(payload,2)
+            end
+            local ok,changed=pcall(partyVisibility.onToggle,channel,targetType)
+            if ok and changed==true then
+              local refreshed=pcall(s.refreshPartyVisibility);if not refreshed or s.failed then s.fault()end
+            end
+            return
+          elseif PARTY_VISIBILITY_RESYNC[event]then
+            s.party_visibility_read_pending=true;return
+          end
+        end
         if event=="CHAT_MESSAGE"then
           -- Some native widgets deliver only self/event and expose the five
           -- chat fields in arg. Never mix a partial positional payload with it.
@@ -3411,6 +3484,12 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
         s.profile_chat_attached=true
         local registered,result=pcall(register,driver,"TARGET_CHANGED")
         s.target_events_ready=registered and result~=false and owner_alive()
+        if partyVisibility and owner_alive()then
+          pcall(register,driver,PARTY_VISIBILITY_EVENT)
+          for name in pairs(PARTY_VISIBILITY_RESYNC)do
+            if owner_alive()then pcall(register,driver,name)end
+          end
+        end
       end
     end
     if not owner_alive()or s.driver~=driver then return false end
