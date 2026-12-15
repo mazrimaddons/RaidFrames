@@ -10,6 +10,29 @@ Keep your raid organised and important information easy to see.
 - Native raid-management access, saved profiles and profile sharing.
 - A one-time welcome card for new installations.
 
+Version 0.3.0
+
+Raid Frames now includes optional Overhead bars for party and raid members. Your saved raid layout and hover preference carry over. Nameplates start off.
+
+Try the new nameplates
+
+Look for the gold NEW notice the first time hover setup opens. In Raid Frames settings, choose Overhead bars below Advanced, then click Bars off to turn them on.
+
+- Closer players appear in front when bars overlap. Left-click to select a player even with hover targeting off.
+- Adjust colours, size, health, mana and distance. The default range is 120 m.
+- Use Raid test to practise on moving bars without changing your real target.
+
+Optional hover shortcut
+
+1. In the game's Shortcuts settings, bind an unused key to an empty hotbar slot. Leave that slot empty.
+2. Open Hover key in Raid Frames, click Choose key and select the slot.
+3. Choose Use key for raid frames, overhead bars or both. Always on and Always off keep that row fixed.
+4. Close settings and your bag before pressing the shortcut.
+
+You can skip setup and come back later. Hover targeting selects a player. You still cast your own spells.
+
+If you tested the separate Overhead Bars addon, disable it to avoid duplicate bars. Set up your colours and layout again inside Raid Frames.
+
 Version 0.2.95
 
 Click the eye beside a party in the game's Raid Info window to hide or show
@@ -19,12 +42,12 @@ so Party 2's eye controls your Party 2 even when it contains different members.
 Version 0.2.94
 
 Priority frames can now use a different size from the main raid frames. Open
-**General Settings**, use the next-page button to find **Priority frames**, then
-choose **Match main frames**, **Compact** (62 x 34), **Medium** (104 x 44), or
-**Large** (160 x 60). You can also type a custom width from 40-480 px and height
+General Settings, use the next-page button to find Priority frames, then
+choose Match main frames, Compact (62 x 34), Medium (104 x 44), or
+Large (160 x 60). You can also type a custom width from 40-480 px and height
 from 20-100 px.
 
-Existing layouts start with **Match main frames**. Click **Save settings** to
+Existing layouts start with Match main frames. Click Save settings to
 keep your choice; saved and shared profiles include the Priority size. Priority
 bars' hover and click areas follow their size, and raid management opens from
 the correct position when the Priority group has been moved.
@@ -45,18 +68,18 @@ If their identity and readable health cannot be confirmed, it keeps the last
 hovered target. The option is off by default and only supports raid members.
 
 Settings, profiles and the welcome record are saved in the manager-preserved
-`.data` folder. Keep that folder when updating manually.
+.data folder. Keep that folder when updating manually.
 
 Install
 
-Install **Raid Frames** through Classic Addon Manager, or download the FULL ZIP
+Install Raid Frames through Classic Addon Manager, or download the FULL ZIP
 from [Releases](https://github.com/mazrimaddons/RaidFrames/releases/latest).
-Use installation folder `Mazrim_Raid_Frames` and repository branch `main`.
+Use installation folder Mazrim_Raid_Frames and repository branch main.
 
-For manual installation, copy the `Mazrim_Raid_Frames` folder into
-`Documents/AAClassic/Addon/` and add `Mazrim_Raid_Frames` to `Addon/addons.txt`.
+For manual installation, copy the Mazrim_Raid_Frames folder into
+Documents/AAClassic/Addon/ and add Mazrim_Raid_Frames to Addon/addons.txt.
 Use the UPDATE ZIP to replace matching files in an existing installation.
-Fully restart the game after updating, then confirm 0.2.95 in the settings.
+Open the in-game Addon Settings and refresh your addons.
 
 Known limitations
 
@@ -65,7 +88,7 @@ Rapid selections can briefly bounce before settling. Distant members' HP/mana
 may be unknown when the game does not expose them. Effect tracking is partial;
 last-seen timers are estimates, and buff caster ownership is unknown.
 Manual profile-code paste is verified; live whisper delivery needs confirmation.
-See **Known issues** in the addon for details.
+See Known issues in the addon for details.
 
 Credits
 

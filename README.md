@@ -10,6 +10,29 @@ Keep your raid organised and important information easy to see.
 - Native raid-management access, saved profiles and profile sharing.
 - A one-time welcome card for new installations.
 
+## Version 0.3.0
+
+Raid Frames now includes optional **Overhead bars** for party and raid members. Your saved raid layout and hover preference carry over. Nameplates start off.
+
+### Try the new nameplates
+
+Look for the gold **NEW** notice the first time hover setup opens. In Raid Frames settings, choose **Overhead bars** below **Advanced**, then click **Bars off** to turn them on.
+
+- Closer players appear in front when bars overlap. Left-click to select a player even with hover targeting off.
+- Adjust colours, size, health, mana and distance. The default range is 120 m.
+- Use **Raid test** to practise on moving bars without changing your real target.
+
+### Optional hover shortcut
+
+1. In the game's **Shortcuts** settings, bind an unused key to an empty hotbar slot. Leave that slot empty.
+2. Open **Hover key** in Raid Frames, click **Choose key** and select the slot.
+3. Choose **Use key** for raid frames, overhead bars or both. **Always on** and **Always off** keep that row fixed.
+4. Close settings and your bag before pressing the shortcut.
+
+You can skip setup and come back later. Hover targeting selects a player. You still cast your own spells.
+
+If you tested the separate Overhead Bars addon, disable it to avoid duplicate bars. Set up your colours and layout again inside Raid Frames.
+
 ## Version 0.2.95
 
 Click the eye beside a party in the game's Raid Info window to hide or show
@@ -56,7 +79,7 @@ Use installation folder `Mazrim_Raid_Frames` and repository branch `main`.
 For manual installation, copy the `Mazrim_Raid_Frames` folder into
 `Documents/AAClassic/Addon/` and add `Mazrim_Raid_Frames` to `Addon/addons.txt`.
 Use the UPDATE ZIP to replace matching files in an existing installation.
-After updating, open the in-game Addon Settings and refresh your addons. Confirm version 0.2.95 in Raid Frames settings.
+Open the in-game Addon Settings and refresh your addons.
 
 ## Known limitations
 
