@@ -150,6 +150,29 @@ function U.new(ui,parent)
   else ui.text(o,text);if ui.buttonColour then ui.buttonColour(o,accent==true)end end
   return o
  end
+ -- A passive layer behind the button keeps the glow outside its click area.
+ local glowAlpha={.035,.07,.14,.32}
+ local function platesGlow(x,y,w,h)
+  if not s.glowHost then
+   s.glowHost=label("plates_glow",10)
+   s.glowLayers={}
+   for i,alpha in ipairs(glowAlpha)do
+    s.glowLayers[i]=ui.drawable(s.glowHost,1,.78,.34,alpha*.65)
+   end
+  end
+  position(s.glowHost,x-8,y-8,w+16,h+16);display(s.glowHost,true)
+  for i,o in ipairs(s.glowLayers)do
+   local pad=(i-1)*2
+   ui.place(o,s.glowHost,pad,pad,w+16-pad*2,h+16-pad*2)
+  end
+ end
+ function s.pulsePlates(now)
+  if not s.platesHint or not s.glowHost or not wanted[s.glowHost] then return end
+  if s.lastPulse and now>=s.lastPulse and now-s.lastPulse<40 then return end
+  s.lastPulse=now
+  local strength=.35+.325*(1-math.cos((now%2000)*math.pi/1000))
+  for i,o in ipairs(s.glowLayers)do ui.colour(o,1,.78,.34,glowAlpha[i]*strength)end
+ end
  local function line(id,value,x,y,w,h,size,muted,ellipsis)
   local o=s.labels[id]
   if not o then
@@ -704,7 +727,7 @@ function U.new(ui,parent)
   end
   for i=1,#all do display(all[i],false)end
   for id,o in pairs(ui.buttons)do
-   if id~="welcome_drag" and id~="welcome_done" and o~=ui.buttons.cog and o~=ui.buttons.manager_shortcut and o~=ui.buttons.hud_manager and o~=ui.buttons.hud_native and o~=ui.buttons.hud_addon and o~=ui.buttons.hud_hover and o~=ui.buttons.hud_sort and o~=ui.buttons.hud_reset then display(o,false)end
+   if id~="welcome_drag" and id~="welcome_done" and o~=ui.buttons.cog and o~=ui.buttons.manager_shortcut and o~=ui.buttons.hud_manager and o~=ui.buttons.hud_native and o~=ui.buttons.hud_addon and o~=ui.buttons.hud_hover and o~=ui.buttons.hud_sort and o~=ui.buttons.hud_reset and o~=ui.buttons.hud_key and o~=ui.buttons.hud_plates then display(o,false)end
   end
   local previewWanted={};s.textEditorGeometry=nil
   local pw=math.min(1170,w-32);local ph=math.min(803,h-32)
@@ -722,11 +745,19 @@ function U.new(ui,parent)
   line("brand","RAID FRAMES",18,12,pw-84,22,16)
   line("version","Healing studio  •  "..ctx.version,18,36,pw-84,16,10,true)
   button("close",pw-42,17,26,28,"×",true)
+  local infoY=ph-(ph<510 and 80 or 111)
+  local step=ph<470 and 26 or 30
+  if ctx.hasPlates then step=math.max(16,math.min(step,math.floor((infoY-74-24)/(#pages+2))))end
   for i=1,#pages do
-   local p=pages[i];button("tab_"..p[1],12,74+(i-1)*(ph<470 and 26 or 30),124,ph<470 and 24 or 28,p[2],not ctx.profileLoad and not ctx.alertWarning,s.page==p[1])
+   local p=pages[i];button("tab_"..p[1],12,74+(i-1)*step,124,step-2,p[2],not ctx.profileLoad and not ctx.alertWarning,s.page==p[1])
   end
-  local infoY=ph-(ph<470 and 80 or 111)
   local infoEnabled=not ctx.picker and not ctx.resetPending and not ctx.profileLoad and not ctx.alertWarning
+  if ctx.hasPlates then
+   local barsY=math.min(74+#pages*step+42,infoY-2*step-16)
+   if s.platesHint and infoEnabled then platesGlow(12,barsY,124,step-2)end
+   button("plates",12,barsY,124,step-2,"Overhead bars",infoEnabled)
+   button("hover_key",12,barsY+step+8,124,step-2,"Hover key",infoEnabled)
+  end
   button("known_issues",12,infoY,124,25,"Known issues",infoEnabled,s.page=="known_issues")
   local left,top,cw=170,78,pw-194
   if s.page=="overview"then s.page="appearance"end
@@ -1018,7 +1049,7 @@ function U.new(ui,parent)
     button("raid_aura_run",left,yy+33,cw,29,"Read without targeting this member",ctx.raidCheckAvailable==true and(ctx.raidCheckRows or 0)>0)
     local r=ctx.raidCheckReport or{}
     local matches=ctx.raidCheckSubjectMatches==true
-    line("raid_aura_status",r.cleanupPending and"Cleanup unverified: fully restart the game."or(not matches and"Not checked for this member. Choose Run."or((r.state or"ready")..": "..(r.reason or"Choose a member, then run the check."))),left,yy+66,cw,16,10,true)
+    line("raid_aura_status",r.cleanupPending and"Open the in-game Addon Settings and refresh your addons."or(not matches and"Not checked for this member. Choose Run."or((r.state or"ready")..": "..(r.reason or"Choose a member, then run the check."))),left,yy+66,cw,16,10,true)
     local target=matches and r.targetUnchangedKnown and(r.targetUnchanged and"unchanged"or"CHANGED")or"unknown"
     local remote=matches and r.nonTargetKnown and r.nonTarget and"yes"or"unknown"
     line("raid_aura_target","Target: "..target.." | Non-target member: "..remote.." | Count: "..(matches and r.infoKnown and string.format("%.0f",r.count or 0)or"unknown"),left,yy+83,cw,16,10,true)
