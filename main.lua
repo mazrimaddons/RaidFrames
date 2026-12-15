@@ -1,14 +1,14 @@
 -- Standalone lifecycle. Shared data reader and renderer are first-party modules.
-local addon={name="Mazrim Raid Frames",author="Mazrim",version="0.2.95",
-  desc="Self/target frames. Preview build."}
+local addon={name="Mazrim Raid Frames",author="Mazrim",version="0.3.0",
+  desc="Raid frames and overhead bars."}
 local current,generation,opening=nil,0,false
 local function member(object,key)
   local ok,value=pcall(function()return object and object[key]end)
   return ok and value or nil
 end
-local function restartMessage(api)
+local function refreshMessage(api)
   local log=member(api,"Log");local info=member(log,"Info")
-  if type(info)=="function"then pcall(info,log,"Mazrim Raid Frames: Full game restart required to load the updated raid modules.")end
+  if type(info)=="function"then pcall(info,log,"Mazrim Raid Frames: Open the in-game Addon Settings and refresh your addons.")end
 end
 local function closeState(s)
   if not s then return true end
@@ -16,6 +16,11 @@ local function closeState(s)
   if s.panel then s.panel.active=false;s.panel.visible=false end
   if s.starting or s.closing then return false end
   s.closing=true
+  if s.hoverHub then
+    local ok,result=pcall(s.hoverHub.close)
+    if not ok or not result then s.closing=false;return false end
+    s.hoverHub=nil
+  end
   if s.target then
     -- Feedback has no owned native resources. Revoked host guards make its
     -- cancellation best effort; it must never prevent listener teardown.
@@ -92,7 +97,7 @@ local function open()
     local auraOK,AuraSource=pcall(require,"Mazrim_Raid_Frames/standalone/aura_source")
     local traceOK,Trace=pcall(require,"Mazrim_Raid_Frames/shared/target_trace")
     local partyOK,PartyVisibility=pcall(require,"Mazrim_Raid_Frames/standalone/party_visibility")
-    if viewOK and type(View)=="table"and(View.targetBuffPolicyContract~=3 or View.prioritySizeContract~=1)then restartMessage(api);return false end
+    if viewOK and type(View)=="table"and(View.targetBuffPolicyContract~=3 or View.prioritySizeContract~=1)then refreshMessage(api);return false end
     if not ownOK or type(Ownership)~="table"or Ownership.contract~=1 or type(Ownership.new)~="function"
       or not dataOK or type(Native)~="table"or Native.memberClassContract~=1 or Native.memberContract~=1 or Native.memberManaContract~=1 or Native.slotMetadataContract~=1 or Native.targetValidationContract~=1 or Native.distanceContract~=1 or Native.memberDisplayContract~=1 or Native.memberRoleContract~=1 or Native.memberAuraContract~=1 or Native.resourceEventDiagnosticContract~=1 or Native.resourceEventComparisonContract~=1 or type(Native.newResourceEventComparison)~="function"or type(Native.newResourceEventDiagnostic)~="function"or type(Native.new)~="function"
       or not consumerOK or type(Raid)~="table"or Raid.memberClassContract~=1 or Raid.slotMetadataContract~=1 or Raid.memberManaContract~=1 or Raid.hoverTokenContract~=1 or Raid.nativeDisplayContract~=1 or Raid.roleStyleExperimental~=1 or type(Raid.new)~="function"
@@ -103,7 +108,7 @@ local function open()
       or not viewOK or View.effectRulesContract~=1 or View.effectPriorityContract~=1 or View.selectedOnlyContract~=1 or View.targetTraceContract~=1 or View.nameRefreshModeContract~=1 or View.adaptiveEffectsContract~=1 or View.expandedStylesContract~=1 or View.colourPickerContract~=1 or View.alwaysShiftDragContract~=1 or View.tooltipLayerContract~=1 or View.roleIconToggleContract~=1 or View.inputRecoveryContract~=1 or View.overhaulContract~=1 or Native.targetAuraDepthContract~=1
       or not traceOK or type(Trace)~="table"or Trace.contract~=1 or Trace.saveFormatContract~=1 or type(Trace.new)~="function"
       or not partyOK or type(PartyVisibility)~="table"or PartyVisibility.contract~=1 or type(PartyVisibility.new)~="function"
-      or not auraOK or type(AuraSource)~="table"or AuraSource.contract~=1 or AuraSource.memberAuraContract~=1 or AuraSource.targetObservationContract~=1 or AuraSource.targetAuraDepthContract~=1 or type(AuraSource.new)~="function"then restartMessage(api);return false end
+      or not auraOK or type(AuraSource)~="table"or AuraSource.contract~=1 or AuraSource.memberAuraContract~=1 or AuraSource.targetObservationContract~=1 or AuraSource.targetAuraDepthContract~=1 or type(AuraSource.new)~="function"then refreshMessage(api);return false end
     generation=generation+1;local stamp=generation
     s={live=true,starting=true}
     s.owner=Ownership.new(api,"standalone")
@@ -115,7 +120,7 @@ local function open()
     local made,reader=pcall(Native.new,api)
     if not made or type(reader)~="table"or reader.memberClassContract~=1 or reader.memberContract~=1 or reader.memberManaContract~=1 or reader.slotMetadataContract~=1 or reader.targetValidationContract~=1 or reader.distanceContract~=1 or reader.memberDisplayContract~=1 or reader.memberRoleContract~=1 or reader.memberAuraContract~=1 or reader.targetAuraDepthContract~=1
       or type(reader.observeMember)~="function"or type(reader.observeSlotMetadata)~="function"or type(reader.validateTarget)~="function"or type(reader.observeAuras)~="function"or not alive()then
-      s.starting=false;closeState(s);restartMessage(api);return false
+      s.starting=false;closeState(s);refreshMessage(api);return false
     end
     local joined,adapter=pcall(Raid.new,reader,alive)
     if not joined or type(adapter)~="table"or type(adapter.read)~="function"or not alive()then s.starting=false;closeState(s);return false end
@@ -126,14 +131,14 @@ local function open()
       if type(trace[key])~="function"then traceValid=false end
     end end
     if not traceValid or not alive()then
-      s.starting=false;closeState(s);restartMessage(api);return false
+      s.starting=false;closeState(s);refreshMessage(api);return false
     end
     local targetMade,target=pcall(Target.new,api,reader,alive,trace)
     if not targetMade or type(target)~="table"or target.contract~=6 or target.nameRefreshModeContract~=1 or target.traceContract~=1 or target.nativeNameFeedbackContract~=1
       or type(target.setNameRefresh)~="function"or type(target.nameRefreshEnabled)~="function"
       or type(target.queueReturnFeedback)~="function"
       or type(target.available)~="function"or type(target.attempt)~="function"or type(target.tick)~="function"or type(target.cancel)~="function"or not alive()then
-      s.starting=false;closeState(s);restartMessage(api);return false
+      s.starting=false;closeState(s);refreshMessage(api);return false
     end
     s.target=target
     local function selfReference()
@@ -150,17 +155,17 @@ local function open()
       or type(probe.available)~="function"or type(probe.start)~="function"or type(probe.stop)~="function"
       or type(probe.toggle)~="function"or type(probe.status)~="function"or type(probe.tick)~="function"
       or type(probe.report)~="function"or type(probe.close)~="function"or not alive()then
-      s.starting=false;closeState(s);restartMessage(api);return false
+      s.starting=false;closeState(s);refreshMessage(api);return false
     end
     local selectionMade,selection=pcall(Selection.new,api,alive)
     if type(selection)=="table"then s.selection=selection end
     if not selectionMade or type(selection)~="table"or selection.contract~=1 or type(selection.identity)~="function"or not alive()then
-      s.starting=false;closeState(s);restartMessage(api);return false
+      s.starting=false;closeState(s);refreshMessage(api);return false
     end
     local auraMade,auraSource=pcall(AuraSource.new,api,alive,reader)
     if type(auraSource)=="table"then s.auraSource=auraSource end
     if not auraMade or type(auraSource)~="table"or auraSource.contract~=1 or auraSource.memberAuraContract~=1 or auraSource.targetObservationContract~=1 or auraSource.targetAuraDepthContract~=1 or type(auraSource.target)~="function"or type(auraSource.sample)~="function"or not alive()then
-      s.starting=false;closeState(s);restartMessage(api);return false
+      s.starting=false;closeState(s);refreshMessage(api);return false
     end
     local capability,available=pcall(target.available)
     if not alive()then s.starting=false;closeState(s);return false end
@@ -277,6 +282,18 @@ local function open()
     local opened,value=pcall(panel.open)
     s.starting=false
     if not opened or value~=true or not alive()then closeState(s);return false end
+    -- Optional integration failure must leave the original frames operational.
+    local ready=pcall(function()
+      local Hub=require("Mazrim_Raid_Frames/standalone/hover_hub")
+      s.hoverHub=Hub.new(api,panel,alive)
+      if not s.hoverHub.start()then return end
+      panel.hoverHub=s.hoverHub
+    end)
+    if not ready or not panel.hoverHub then
+      if s.hoverHub then pcall(s.hoverHub.close)end
+      local info=member(member(api,"Log"),"Info")
+      if info then pcall(info,api.Log,"Raid Frames: Hover key and overhead bars unavailable.")end
+    end
     return true
   end
   local ok,value=pcall(run);opening=false
@@ -284,6 +301,10 @@ local function open()
   return value==true
 end
 function addon.OnLoad()return open()end
-function addon.OnSettingToggle()return open()end
+function addon.OnSettingToggle()
+  if not open()then return false end
+  if current and current.panel and current.panel.openSettings then current.panel.openSettings()end
+  return true
+end
 function addon.OnUnload()return close()end
 return addon

@@ -1,8 +1,8 @@
 {
   "name": "Mazrim Raid Frames",
-  "version": "0.2.95",
-  "build_id": "mazrim-raid-frames-0.2.95-release-2a0fb9be89f5",
-  "runtime_source_digest": "2a0fb9be89f55df7358ee7ec6e73ed884714172e74a41b9df71ac41d10285481",
+  "version": "0.3.0",
+  "build_id": "mazrim-raid-frames-0.3.0-release-86388c05c381",
+  "runtime_source_digest": "86388c05c381e32939e4511f8b39d1f9f1fa179badb38690e4a9c0c6d7c12c31",
   "native_source_sha256": "22d4f070b264d604b1eaa6e9d77509fce6ca155bf3196497ea79e12c71ee53f4",
   "saved_exclusions": [
     "Mazrim_Raid_Frames/.data/*",
@@ -26,12 +26,12 @@
       "sha256": "8e8c410936f8e4a148946d5a926e10f6bdab2178622ea81797bfce9f04837b52"
     },
     "Mazrim_Raid_Frames/README.txt": {
-      "bytes": 3511,
-      "sha256": "0c037f343565a65644766f646eb01bcd43ef04cd1835c62c46c593a85df5cb7a"
+      "bytes": 4682,
+      "sha256": "a779ad2fdaf1f56bd99049fd055873b18affb3a210a6e194688f7379ab722a7b"
     },
     "Mazrim_Raid_Frames/SHA256SUMS.txt": {
-      "bytes": 4960,
-      "sha256": "7372e8f22502cba2e6c89a9746eefbccc0a04b4dafe96c62b58c01a8544137e5"
+      "bytes": 6003,
+      "sha256": "da2fc376aae34f54c026b2c9a198571ae61ff3b3682e045049630d895aab0ad4"
     },
     "Mazrim_Raid_Frames/assets/colour-wheel.dds": {
       "bytes": 1048704,
@@ -74,8 +74,48 @@
       "sha256": "22d4f070b264d604b1eaa6e9d77509fce6ca155bf3196497ea79e12c71ee53f4"
     },
     "Mazrim_Raid_Frames/main.lua": {
-      "bytes": 19343,
-      "sha256": "b4e1a99d9b90742063449ae51a4ff2c24dd5d60d6b76b2ba3ef0970b1aeb066d"
+      "bytes": 20211,
+      "sha256": "fa50cb56c012959798f0326fdf806d353ecb8f1bffe5c8ae9acee4d30f429d5d"
+    },
+    "Mazrim_Raid_Frames/plates/appearance.lua": {
+      "bytes": 6756,
+      "sha256": "6bcfaf0fa99fa8993bd9ad4172b7e3966c87e8ea05b5c0744d52da2c5c28d392"
+    },
+    "Mazrim_Raid_Frames/plates/bridge.lua": {
+      "bytes": 10495,
+      "sha256": "6c17402840547a848d93e1ea70cd05b2fbf567a45ccef804a1476834b8a680af"
+    },
+    "Mazrim_Raid_Frames/plates/controller.lua": {
+      "bytes": 12425,
+      "sha256": "f259b7c13b6636a2ffb2b753f4546d41dd9d1cb4c422f2af849515759e6ee604"
+    },
+    "Mazrim_Raid_Frames/plates/lookout.dds": {
+      "bytes": 524416,
+      "sha256": "16d66cbbb02a734010ba6c883a4f07eab111f1b13524d721f940c1bd62fdc7ab"
+    },
+    "Mazrim_Raid_Frames/plates/model.lua": {
+      "bytes": 12991,
+      "sha256": "f90d3061d098acd0e2e4a92776606a8cab682840872a8f9cd1f1de3c24052a2a"
+    },
+    "Mazrim_Raid_Frames/plates/renderer.lua": {
+      "bytes": 29547,
+      "sha256": "b6d1c2ecc882c7c3bc86608f5826420683448268c4dbf8b2607ad674754cab3a"
+    },
+    "Mazrim_Raid_Frames/plates/roster.lua": {
+      "bytes": 3515,
+      "sha256": "91d3f4191cd0634587a089996ae7bc0629ac093cd46ee2e10e34d7b8b90137a9"
+    },
+    "Mazrim_Raid_Frames/plates/settings.lua": {
+      "bytes": 47900,
+      "sha256": "fc0d8fc50db84201533a043883b6192b33fbd36d07c58ba39ff136fb41b7179e"
+    },
+    "Mazrim_Raid_Frames/plates/slot_shortcut.lua": {
+      "bytes": 4271,
+      "sha256": "afd8cf57665f4f716970a8a5839d206a3848acb2af9e6a7cdc98d849feebee3d"
+    },
+    "Mazrim_Raid_Frames/plates/store.lua": {
+      "bytes": 6101,
+      "sha256": "99d62aa90ff63311aff945b62d3d36a8e36e947e42ca7810e9aff39f3e7789b6"
     },
     "Mazrim_Raid_Frames/shared/auras.lua": {
       "bytes": 19081,
@@ -173,6 +213,14 @@
       "bytes": 15998,
       "sha256": "e5e8bece864a16ca2efea4835ce9dc68cce2852eea8e8c14d74a87a3694c2803"
     },
+    "Mazrim_Raid_Frames/standalone/hover_dialog.lua": {
+      "bytes": 12896,
+      "sha256": "26393698eb81a684e31f04f0828f9193b2635ebb7f67197c36cc217a3079cdf5"
+    },
+    "Mazrim_Raid_Frames/standalone/hover_hub.lua": {
+      "bytes": 7225,
+      "sha256": "2e65063d6fd436e1da1215ed373ef22ca58012bf59f6b2c6e7d7d9694d016497"
+    },
     "Mazrim_Raid_Frames/standalone/hover_return.lua": {
       "bytes": 8657,
       "sha256": "e368b7cc49ea65b1814ccb0d0ecdf06db3ff703ec70ec2cbfc522328849116be"
@@ -202,8 +250,8 @@
       "sha256": "94143f29b036d10844f7c4c4d8d012d330f0edb73c349943ad6568e47d585a05"
     },
     "Mazrim_Raid_Frames/standalone/raid_aura_tracker.lua": {
-      "bytes": 7508,
-      "sha256": "5696d91b2cdb7825a6173cba44feb1a09e47218df1db8b2540141db383ca6b89"
+      "bytes": 7588,
+      "sha256": "0f1d33dccbbd71e43bb88d2c53f08b5f90ff5c220454b13a97f4e2b7bedc9464"
     },
     "Mazrim_Raid_Frames/standalone/resource_probe.lua": {
       "bytes": 17611,
@@ -214,8 +262,8 @@
       "sha256": "b92ac0dd305b92589852e2cdda301ec41eb36eb7fb4d0e2f5aebcd1d4c78ddf2"
     },
     "Mazrim_Raid_Frames/standalone/settings_ui.lua": {
-      "bytes": 78504,
-      "sha256": "55a4f7c276f7e9190d5a2811c35827282c00f44bd3deda30fa7e1dc373f96531"
+      "bytes": 81171,
+      "sha256": "0e56b55b1144f924891a762b3c0c399600f2ec42a23e753f555051a9ee68d32f"
     },
     "Mazrim_Raid_Frames/standalone/storage.lua": {
       "bytes": 20212,
@@ -234,8 +282,8 @@
       "sha256": "794e65464ece8ab476d4d4d11dcff6fb868fe4019f6538d090f44736013f56b6"
     },
     "Mazrim_Raid_Frames/standalone/view.lua": {
-      "bytes": 217041,
-      "sha256": "b2fca149fa2ac4b92f007a9c0e6ed36771b2cf4df981a95cf6b86269eedab8bc"
+      "bytes": 218812,
+      "sha256": "55b790d8cd123c8278797489fbcc7e9b8b7afbdc865a1ae27b8a39d73d5ead2f"
     }
   },
   "native_source_base_commit": "bd4b79998fc3d266e59da756ca1d7428641644b3",

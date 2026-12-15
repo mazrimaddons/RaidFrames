@@ -47,7 +47,7 @@ function T.new(reader,provider,alive,blockDiagnostic)
     enabled=false
     if not service then block(false);return true end
     local ok,v=pcall(service.stop)
-    if not ok or v~=true then s.status="Tracker cleanup pending: restart required";block(true);return false end
+    if not ok or v~=true then s.status="Tracker cleanup pending. Open the in-game Addon Settings and refresh your addons.";block(true);return false end
     service=nil;block(false);return true
   end
   function s.configure(options,revision)
@@ -85,11 +85,11 @@ function T.new(reader,provider,alive,blockDiagnostic)
     busy=false
     if not current()then return{samples={}}end
     if not ok or type(r)~="table"then failed=true;stop();s.status="Experimental reader failed";return{samples={}}end
-    if r.cleanupPending then failed=true;enabled=false;block(true);s.status="Tracker cleanup pending: restart required";return{samples={}}end
+    if r.cleanupPending then failed=true;enabled=false;block(true);s.status="Tracker cleanup pending. Open the in-game Addon Settings and refresh your addons.";return{samples={}}end
     local reported,health=pcall(service.report)
     if not reported or type(health)~="table"or health.enabled~=true then
       failed=true;enabled=false;block(type(health)=="table"and health.cleanupPending==true)
-      s.status="Experimental reader stopped: toggle off/on or reset to restart";return{samples={}}
+      s.status="Experimental reader stopped. Toggle it off and on or reset it.";return{samples={}}
     end
     local f=type(budget)=="table"and budget.filteredLimit or 1
     local visits=f and f>0 and math.ceil(#actors/math.max(1,math.min(f,#actors)))*0.25 or nil

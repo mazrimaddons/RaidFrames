@@ -27,7 +27,7 @@ local StudioPalette=require("Mazrim_Raid_Frames/standalone/studio_palette")
 local Foundation=require("Mazrim_Raid_Frames/shared/foundation")
 local PARTY_VISIBILITY_EVENT="TOGGLE_RAID_FRAME_PARTY"
 local PARTY_VISIBILITY_RESYNC={TEAM_MEMBERS_CHANGED=true,ENTERED_WORLD=true}
-local V={colourPickerContract=Picker.contract==1 and Studio.colourPickerContract==1 and 1 or 0,roleIconToggleContract=Preferences.roleIconToggleContract==1 and R.roleIconToggleContract==1 and 1 or 0,alwaysShiftDragContract=C.alwaysShiftDragContract==1 and Studio.alwaysShiftDragContract==1 and 1 or 0,tooltipLayerContract=Studio.tooltipLayerContract==1 and 1 or 0,overhaulContract=Foundation.overhaulContract==1 and StudioPalette.overhaulContract==1 and C.overhaulContract==1 and P.overhaulContract==1 and Studio.overhaulContract==1 and R.tintCandidatesContract==1 and Auras.tintCandidatesContract==1 and R.visualOverhaulContract==1 and Preferences.overhaulContract==1 and S.overhaulContract==1 and S.managerDataContract==1 and StudioSkin.overhaulContract==1 and Colours.overhaulContract==1 and Watch.frameRulesContract==1 and Auras.frameRulesContract==1 and Library.frameRulesContract==1 and 1 or 0,raidAdapterContract=1,version="0.2.95",slotMetadataContract=R.offlineStatusContract==1 and 1 or 0,
+local V={colourPickerContract=Picker.contract==1 and Studio.colourPickerContract==1 and 1 or 0,roleIconToggleContract=Preferences.roleIconToggleContract==1 and R.roleIconToggleContract==1 and 1 or 0,alwaysShiftDragContract=C.alwaysShiftDragContract==1 and Studio.alwaysShiftDragContract==1 and 1 or 0,tooltipLayerContract=Studio.tooltipLayerContract==1 and 1 or 0,overhaulContract=Foundation.overhaulContract==1 and StudioPalette.overhaulContract==1 and C.overhaulContract==1 and P.overhaulContract==1 and Studio.overhaulContract==1 and R.tintCandidatesContract==1 and Auras.tintCandidatesContract==1 and R.visualOverhaulContract==1 and Preferences.overhaulContract==1 and S.overhaulContract==1 and S.managerDataContract==1 and StudioSkin.overhaulContract==1 and Colours.overhaulContract==1 and Watch.frameRulesContract==1 and Auras.frameRulesContract==1 and Library.frameRulesContract==1 and 1 or 0,raidAdapterContract=1,version="0.3.0",slotMetadataContract=R.offlineStatusContract==1 and 1 or 0,
   prioritySizeContract=C.prioritySizeContract==1 and P.prioritySizeContract==1 and Studio.prioritySizeContract==1 and S.prioritySizeContract==1 and Preferences.prioritySizeContract==1 and ProfileShare.prioritySizeContract==1 and 1 or 0,
   inputRecoveryContract=B.pointerSpaceContract==1 and type(B.mouse)=="function"and type(B.offset)=="function"
     and R.surfaceIsolationContract==1 and 1 or 0,
@@ -113,7 +113,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
   end end
   s.hover=H.new(hoverAttempt,function()
     return (not owner_alive or owner_alive()) and s.active and s.visible and not s.failed and s.controller.mode=="live"
-      and s.controller.config.visibility.frames~=false and not s.settings_open and not s.dragging and not s.aux_drag and not s.pointer_pressed
+      and not (s.hoverHub and s.hoverHub.blockRaid()) and s.controller.config.visibility.frames~=false and not s.settings_open and not s.dragging and not s.aux_drag and not s.pointer_pressed
       and type(s.controller.live)=="table" and s.controller.live.source=="raid"
       and s.controller.live.coverage~="ROSTER_UNAVAILABLE"
   end)
@@ -160,7 +160,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     if not s.remember_controls or not owner_alive()or not s.visible then return false end
     s.hover_enabled=s.hover_intent==true
     if not s.hover_enabled then if s.hover.armed then s.hover.disarm()end;return false end
-    if not B.finite(now)or s.settings_open or s.dragging or s.aux_drag or s.member_drag or s.pointer_pressed
+    if (s.hoverHub and s.hoverHub.blockRaid())or not B.finite(now)or s.settings_open or s.dragging or s.aux_drag or s.member_drag or s.pointer_pressed
       or s.settings_moving or s.colour_picker or s.reset_pending or s.controller.config.visibility.frames==false then return false end
     if not s.hover.armed then
       s.hover.arm();s.hover.block(s.last_hover_key)
@@ -303,6 +303,17 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     if returnTarget then returnTarget.cancel()end
     s.hover_enabled=false;s.hover.disarm();s.hover.leave();s.hover_rect=nil;s.pointer_cell=nil;s.pointer_pressed=false
     feedback_call("cancel");probe_call("stop");return true
+  end
+  function s.setSharedHover(value)
+    if s.hover_intent~=value then remember_control({hover=value})end
+    if returnTarget then returnTarget.cancel()end
+    s.hover.disarm();s.hover.leave();s.hover_rect=nil
+    s.restore_hover_intent(B.now(api))
+    if s.visible and not s.painting then s.refresh()end
+  end
+  function s.backFromPlates()
+    if not owner_alive()then return end
+    s.settings_open=true;s.manager_menu_open=false;s.refresh()
   end
   local function cycle(value,values)
     for i=1,#values do if values[i]==value then return values[i%#values+1] end end
@@ -978,6 +989,15 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     local resumeReturn=name=="return_target"and(s.hover_enabled or s.hover.armed)
     local wasManagerOpen=s.manager_menu_open==true
     if not owner_alive()or not s.visible or s.dragging or s.aux_drag then return end
+    if s.hoverHub and (name=="hud_key"or name=="hover_key"or name=="hud_plates"or name=="plates")then
+      if s.profile_load or s.alert_warning or s.colour_picker or s.reset_pending then return end
+      local plates=name=="plates"or name=="hud_plates"
+      cancel_input()
+      if plates then s.settings_open=false end
+      s.refresh()
+      if plates then s.hoverHub.showPlates()else s.hoverHub.manage()end
+      return
+    end
     if name=="hud_hover"then name="hover"end
     if name=="manager_shortcut"then
       local resume=s.hover_enabled or s.hover.armed
@@ -1118,9 +1138,14 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
         if s.settings_open then s.hover_enabled=true
         else s.hover_enabled=s.hover.arm()==true end
       end
-      s.refresh();return
+      s.refresh()
+      if s.settings_open and s.hoverHub then s.hoverHub.intro("raid") end
+      return
     end
     if name=="hover" then
+      if s.hoverHub then
+        s.manager_menu_open=false;s.hoverHub.manual("raid");s.refresh();return
+      end
       if s.hover_enabled or s.hover.armed then
         if s.remember_controls then remember_control({hover=false})end
         cancel_input()
@@ -1415,6 +1440,9 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     end
     if resumeHud and owner_alive()and s.visible and not s.settings_open then s.hover_enabled=s.hover.arm()==true end
     s.refresh()
+  end
+  function s.openSettings()
+    if not s.settings_open and not s.welcome_open and not (s.hoverHub and s.hoverHub.blockRaid()) then perform("cog") end
   end
   local function button(id,parent)
     local o=widget("button",id,parent or s.options);if not o then return nil end
@@ -2633,7 +2661,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     local subjectMatches=subject and selected and subject.token==selected.token and subject.identity==selected.identity
     if s.options_raise_epoch~=s.input_epoch then call(s.options,"Raise");s.options_raise_epoch=s.input_epoch end
     if not render_current()then return end
-    s.studio.render({orderingMenu=s.ordering_menu,alertMoveActive=s.alert_move_active==true,returnTargetStatus=returnTarget and returnTarget.status or"Experimental return unavailable",raidTrackerAvailable=raidTracker~=nil,raidTrackerStatus=raidTracker and raidTracker.report().status or"Experimental reader unavailable",raidCheckSubjectMatches=subjectMatches==true,raidCheckName=s.raid_check_selected and P.text(s.raid_check_selected.name,32)or"No identified raid member",raidCheckRows=#checkRows,raidCheckAvailable=raidCan,raidCheckReport=raidReport,current=render_current,picker=s.colour_picker,classNames=s.class_names,ruleID=s.rule_id,resetPending=s.reset_pending,pointerX=s.pointer_x,pointerY=s.pointer_y,version=V.version,config=s.controller.config,open=s.settings_open,armed=s.hover.armed or(s.settings_open and s.hover_enabled==true),
+    s.studio.render({hasPlates=s.hoverHub~=nil,orderingMenu=s.ordering_menu,alertMoveActive=s.alert_move_active==true,returnTargetStatus=returnTarget and returnTarget.status or"Experimental return unavailable",raidTrackerAvailable=raidTracker~=nil,raidTrackerStatus=raidTracker and raidTracker.report().status or"Experimental reader unavailable",raidCheckSubjectMatches=subjectMatches==true,raidCheckName=s.raid_check_selected and P.text(s.raid_check_selected.name,32)or"No identified raid member",raidCheckRows=#checkRows,raidCheckAvailable=raidCan,raidCheckReport=raidReport,current=render_current,picker=s.colour_picker,classNames=s.class_names,ruleID=s.rule_id,resetPending=s.reset_pending,pointerX=s.pointer_x,pointerY=s.pointer_y,version=V.version,config=s.controller.config,open=s.settings_open,armed=s.hover.armed or(s.settings_open and s.hover_enabled==true),
       canArm=type(targetAttempt)=="function"and v.mode=="live"and v.data.source=="raid"and not s.dragging and v.data.coverage~="ROSTER_UNAVAILABLE",
       preview=v.mode=="preview",locked=locked,preset=C.presetName(s.controller.config),priorityPreset=C.prioritySizeName(s.controller.config),named=v.data.named or #v.data.rows,
       hp=v.data.healthKnown or 0,mana=v.data.manaKnown or 0,page=v.page,pages=v.pages,
@@ -2699,7 +2727,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     show(s.buttons.cog,true);show(s.buttons.manager_shortcut,true);show(s.dock_root,true)
     local hintX=math.max(8,math.min(dx+50-340,w-348))
     local hintY=dy+26
-    local hintHeight=258
+    local hintHeight=s.hoverHub and 338 or 258
     if hintY+hintHeight>h-8 then hintY=dy-hintHeight end
     hintY=math.max(8,math.min(hintY,h-hintHeight-8))
     local hintWidth=340
@@ -2742,14 +2770,14 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     s.manager_help_open=menuAllowed and s.manager_menu_open==true
     optional_input(s.manager_tip,"EnablePick",s.manager_help_open);optional_input(s.manager_tip,"Clickable",s.manager_help_open)
     show(s.manager_tip,s.manager_help_open)
-    for i,id in ipairs({"hud_hover","hud_manager","hud_native","hud_addon","hud_sort","hud_reset"})do
-      local o=s.buttons[id];place(o,s.manager_tip,10,10+(i-1)*40,hintWidth-20,34);show(o,s.manager_help_open)
+    for i,id in ipairs({"hud_hover","hud_manager","hud_native","hud_addon","hud_sort","hud_reset","hud_key","hud_plates"})do
+      local o=s.buttons[id];place(o,s.manager_tip,10,10+(i-1)*40,hintWidth-20,34);show(o,s.manager_help_open and (i<=6 or s.hoverHub~=nil))
       enable(o,id~="hud_manager"or canOpenManager)
       optional_input(o,"EnablePick",s.manager_help_open);optional_input(o,"Clickable",s.manager_help_open)
       local bg=B.member(o,"studio_bg");if bg then place(bg,o,0,0,hintWidth-20,34);colour(bg,0.16,0.14,0.10,1)end
       colour(B.member(o,"style"),0.88,0.80,0.59,1)
     end
-    text(s.buttons.hud_hover,"     Toggle hover healing: "..(s.hover_enabled and "ON"or"OFF"))
+    text(s.buttons.hud_hover,(s.hoverHub and s.hoverHub.mode("raid")=="key" and s.hoverHub.mode("plates")=="key" and "     Hover for both  "or"     Raid hover  ")..(s.hover_intent and "ON"or"OFF"))
     if s.remember_controls then text(s.buttons.hud_native,s.controller.config.controls.native_frames==false and"Return original raid frames"or"Hide original raid frames")end
     if not s.hud_hover_dot then s.hud_hover_dot=label("hud_hover_dot",s.buttons.hud_hover,16);text(s.hud_hover_dot,"●")end
     place(s.hud_hover_dot,s.buttons.hud_hover,8,3,18,26)
@@ -2819,7 +2847,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     else for _,c in ipairs(s.cells)do c.row=nil;c.rect=nil;show(c.root,false)end end
     s.last_hover_key=overKey
     local hit=s.hover_rect
-    if s.pointer_pressed or s.settings_open or s.aux_drag or s.member_drag then s.hover.leave()else
+    if (s.hoverHub and s.hoverHub.blockRaid())or s.pointer_pressed or s.settings_open or s.aux_drag or s.member_drag then s.hover.leave()else
       s.hover.update(overRow,B.now(api),function()
         if not hit or s.hover_rect~=hit then return false end
         local ok,x,y=B.mouse(api,owner_alive)
@@ -2895,6 +2923,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
       if ok and changed==true then s.refreshPartyVisibility()end
     end
     local now=B.now(api)
+    if now and s.visible and s.settings_open and s.studio and s.studio.platesHint then s.studio.pulsePlates(now)end
     if s.aux_drag and s.aux_drag.kind=="dock"then
       local ok,shift=call(B.member(api,"Input"),"IsShiftKeyDown")
       if ok and shift==false then finish_drag()end
@@ -3414,7 +3443,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     call(s.manager_tip,"EnablePick",true);call(s.manager_tip,"Clickable",true)
     s.manager_background=drawable(s.manager_tip,0.1294,0.1137,0.0980,0.98)
     place(s.manager_background,s.manager_tip,0,0,340,258);show(s.manager_tip,false)
-    for _,entry in ipairs({{"hud_hover","Toggle hover healing"},{"hud_manager","Open raid management"},{"hud_native","Hide / Return original raid frames"},{"hud_addon","Hide / Return addon frames"},{"hud_sort","Raid order: Original"},{"hud_reset","Reset member positions"}})do
+    for _,entry in ipairs({{"hud_hover","Toggle hover healing"},{"hud_manager","Open raid management"},{"hud_native","Hide / Return original raid frames"},{"hud_addon","Hide / Return addon frames"},{"hud_sort","Raid order: Original"},{"hud_reset","Reset member positions"},{"hud_key","Hover shortcut"},{"hud_plates","Overhead bars"}})do
       local o=button(entry[1],s.manager_tip);text(o,entry[2])
     end
     for _,o in ipairs({s.buttons.cog,managerButton})do
