@@ -80,7 +80,7 @@ function B.new(api)
         if ok and B.idValid(value) then return value end
     end
 
-    -- The client owns the actual signs. Never set, clear or copy a raid mark.
+    -- Only read the client assignment. Local badges never write or clear marks.
     function b.numberHolder(index)
         local ok,id=B.call(unit,"GetOverHeadMarkerUnitId",index)
         if ok and B.idValid(id) then return id end
@@ -147,14 +147,37 @@ function B.new(api)
     end
 
     function b.position(token)
-        local ok, x, y, z = B.call(unit, "GetUnitScreenPosition", token)
-        if not ok or not B.number(x) or not B.number(y) or (B.number(z) and z < 0) then return end
+        -- The name tag is a screen point, as in the game's chat bubbles.
+        -- Its separation from the unit can grow arbitrarily at close zoom.
+        -- A distance cutoff here used to jump from the head to the body.
         local good, nx, ny, nz = B.call(unit, "GetUnitScreenNameTagOffset", token)
-        if good and B.number(nx) and B.number(ny) and not (B.number(nz) and nz < 0)
-            and math.abs(nx - x) < 160 and math.abs(ny - y) < 220 then
-            x, y = nx, ny
+        if good and B.number(nx) and B.number(ny) then
+            if nz~=nil and (not B.number(nz) or nz<=0) then return end
+            return nx,ny,nz
         end
-        return x, y
+        local ok, x, y, z = B.call(unit, "GetUnitScreenPosition", token)
+        if not ok or not B.number(x) or not B.number(y)
+            or (z~=nil and (not B.number(z) or z<=0)) then return end
+        return x,y,z
+    end
+
+    -- Read the unit only once, even when resolving the centre line needs
+    -- two heights. Without offsets this still projects the original point.
+    function b.worldProjection(token,offset,secondOffset)
+        local util=X2Util
+        local convert=B.member(util,"ConvertWorldToScreen")
+        if type(convert)~="function" then return end
+        local ok,wx,wy,wz=B.call(unit,"UnitWorldPosition",token)
+        if not ok or not (B.number(wx) and B.number(wy) and B.number(wz)) then return end
+        local projected,x,y,z=pcall(convert,util,wx,wy,wz+(offset or 0))
+        if not projected or not (B.number(x) and B.number(y) and B.number(z) and z>0) then return end
+        if secondOffset then
+            local valid,x2,y2,z2=pcall(convert,util,wx,wy,wz+secondOffset)
+            if valid and B.number(x2) and B.number(y2) and B.number(z2) and z2>0 then
+                return x,y,z,x2,y2,z2
+            end
+        end
+        return x,y,z
     end
 
     function b.target(token, id)
@@ -233,19 +256,64 @@ function B.new(api)
         return verified and name == ticket.name and identityMatches()
     end
 
-    local nativeMenus = {"OPTION_FRAME", "SYSTEM_CONFIG_FRAME", "BAG", "ENCHANT_WINDOW"}
+    local function visibleWindow(key)
+        local content=B.member(UIC,key)
+        if content==nil then return end
+        local ok,window=B.call(ADDON,"GetContent",content)
+        if not ok or not window then return end
+        local read,shown=B.call(window,"IsVisible")
+        if read and shown==true then return window end
+    end
+    local function modalOpen()
+        return (visibleWindow("OPTION_FRAME") or visibleWindow("SYSTEM_CONFIG_FRAME")
+            or visibleWindow("ENCHANT_WINDOW"))~=nil
+    end
+    -- The shared hotbar key must still pause for the entire inventory session.
     function b.nativeMenuOpen()
-        for _, key in ipairs(nativeMenus) do
-            local content = B.member(UIC, key)
-            if content ~= nil then
-                local ok, window = B.call(ADDON, "GetContent", content)
-                if ok and window then
-                    local read, shown = B.call(window, "IsVisible")
-                    if read and shown == true then return true end
-                end
+        return modalOpen() or visibleWindow("BAG")~=nil
+    end
+    local function contains(window,x,y,scale)
+        if not window then return false end
+        local ok,over=B.call(window,"IsMouseOver")
+        if ok and over==true then return true end
+        -- A slot or label can own the native hover instead of its window.
+        -- Effective bounds are in device pixels, ordinary bounds in UI units.
+        if not B.number(x) or not B.number(y) then return false end
+        local pos,left,top=B.call(window,"GetEffectiveOffset")
+        local size,w,h=B.call(window,"GetEffectiveExtent")
+        if pos and size and B.number(left) and B.number(top) and B.number(w) and B.number(h)
+            and w>0 and h>0 then
+            x,y=x*scale,y*scale
+        else
+            pos,left,top=B.call(window,"GetOffset")
+            if not pos or not B.number(left) or not B.number(top) then return false end
+            size,w,h=B.call(window,"GetExtent")
+            if not size or not B.number(w) or not B.number(h) then
+                local _
+                _,w=B.call(window,"GetWidth")
+                _,h=B.call(window,"GetHeight")
             end
+            if not B.number(w) or not B.number(h) then return false end
+        end
+        return x>=left and y>=top and x<left+w and y<top+h
+    end
+    -- Mouse-transparent bars don't receive OnLeave when another window
+    -- covers them. Only check these bounds on a potential hover selection.
+    local hudWindows={"PLAYER_UNITFRAME","TARGET_UNITFRAME","TARGET_OF_TARGET_FRAME",
+        "WATCH_TARGET_FRAME","BUBBLE_ACTION_BAR","SLAVE_EQUIPMENT","COMMUNITY_WINDOW",
+        "ABILITY_CHANGE","GAME_EXIT_FRAME","DEATH_AND_RESURRECTION_WND","AUTH_MSG_WND"}
+    function b.overHud(x,y,scale)
+        for _,key in ipairs(hudWindows) do
+            if contains(visibleWindow(key),x,y,scale) then return true end
         end
         return false
+    end
+    function b.plateInputBlocked(x,y,scale)
+        if modalOpen() then return true end
+        local ok,amount=B.call(B.member(api,"Cursor"),"GetCursorPickedBagItemAmount")
+        if ok and (tonumber(amount) or 0)>0 then return true end
+        return contains(visibleWindow("BAG"),x,y,scale)
+            or contains(visibleWindow("CHARACTER_INFO"),x,y,scale)
     end
     return b
 end

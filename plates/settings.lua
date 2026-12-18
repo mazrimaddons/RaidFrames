@@ -1,5 +1,6 @@
 -- The world renderer is shared by the examples and the live plates.
 local Settings={}
+local Store=require("Mazrim_Raid_Frames/plates/store")
 local Renderer=require("Mazrim_Raid_Frames/plates/renderer")
 local Appearance=require("Mazrim_Raid_Frames/plates/appearance")
 local WIDTH,HEIGHT,CONTENT_WIDTH=896,584,550
@@ -11,12 +12,12 @@ local colors={
     line={.255,.22,.175}, ink={.14,.10,.055},
 }
 local pageDefinitions={
-    {"appearance","Layout","Classic Bevel","Choose a preset or type your own dimensions."},
+    {"appearance","Layout","Classic Bevel","Presets show names, distance, HP and mana. You can also set your own size."},
     {"colours","Colours","Bar colours","Choose what the fill colour tells you."},
     {"text","Text & mana","Inside the bar","Names take priority when space is tight."},
     {"display","Visibility","Who to show","Filter players by group, distance or health."},
     {"targeting","Targeting","Select a player","Hover changes your target. You still cast the heal yourself."},
-    {"native","Game plates","Cover game plates","Match your bar to the nameplate underneath."},
+    {"native","Raid marks","Raid marks and bar background","Keep numbers 1 to 9, the heart, star and X visible when bars overlap."},
 }
 local customFields = {
     {"custom_colour","Single colour"}, {"custom_self","Your character"}, {"custom_party","Your party"},
@@ -50,7 +51,7 @@ function Settings.new(api,bridge,store,callbacks)
     end
     local paletteButtons,originalButtons,customButtons,customModeButtons={},{},{},{}
     local colourGroups,colourHint={},nil
-    local shortcutHelp
+    local cameraHelp
     local hexField,hexSwatch,hexTitle
     local rgbFields={}
     local customKey="custom_colour"
@@ -420,13 +421,17 @@ function Settings.new(api,bridge,store,callbacks)
         if s.page=="colours" then hint=p.show_bloodlust and "Bloodlust overrides all colours. Toggle in Visibility." or "Bloodlust highlighting is off in Visibility."
         elseif s.page=="text" then hint="Narrow plates hide HP first. Very short bars hide both labels."
         elseif s.page=="display" then hint="Selecting another friendly player can show their bar."
-        elseif s.page=="targeting" then hint="Hold Ctrl + Alt to pause hover. Move off a bar to keep your target."
-        elseif s.page=="native" then hint="The cover stays within your bar." end
+        elseif s.page=="targeting" then
+            local hold=p.pass_key=="ctrl_alt" and "Hold Ctrl + Alt" or labels[p.pass_key]
+            hint=hold.." before a right-drag to let the camera turn."
+            call(cameraHelp,"SetText","Left-click anywhere on the bar to select, even with hover off.")
+        elseif s.page=="native" then
+            hint=p.marks_above and "Raid marks stay above overlapping bars."
+                or "Only the marked player's bar moves to leave room."
+        end
         if not p.enabled then hint="Bars are off. Turn them on above to see real players."
         elseif s.page=="display" and not p.show_team and not p.show_self and not p.show_target then
             hint="No players selected. Turn on at least one group."
-        elseif s.page=="targeting" and not p.click and not p.hover then
-            hint=p.right_toggle and "Right-click a group bar to turn hover on." or "Display only. Mouse clicks pass through."
         elseif p.height<(p.mana and 14 or 11) and (p.names or p.health_text) then
             hint="Increase bar height to show text." end
         setButton(resetButton,resetPending and "Confirm reset" or "Defaults",resetPending)
@@ -546,7 +551,13 @@ function Settings.new(api,bridge,store,callbacks)
         for i,entry in ipairs(options) do
             local value=entry[1]
             group[value]=button(area,key.."_"..i,entry[2],190+(i-1)*91,y+2,87,32,function()
-                store.data[key]=value;changed()
+                if (key=="pass_key" and value==store.data.modifier) or (key=="modifier" and value==store.data.pass_key) then
+                    notice="Choose different keys for hover and camera."
+                    refresh()
+                    return
+                end
+                store.data[key]=value
+                changed()
             end)
         end
     end
@@ -555,31 +566,13 @@ function Settings.new(api,bridge,store,callbacks)
         if callbacks.preview then callbacks.preview(false) end
         show(previewExit,false);show(root,true);call(root,"Raise");refresh()
     end
-    function s.practiceTarget(row)
-        if not s.worldPreview or not s.crowd then return end
-        local p=store.data
-        local message=row and ("Target   "..row.name.."    /    "..row.hp.."% HP")
-            or (p.click and p.hover and "Click or hover over a bar")
-            or (p.click and "Left-click a bar to select")
-            or (p.hover and "Move onto a bar to select") or "Display only"
-        call(sample.practiceLabel,"SetText",message)
-    end
-    local function startPreview(crowd)
+    local function startPreview()
         commitEntries()
-        s.crowd=crowd;s.worldPreview=true;s.paused=false;previewTime=crowd and 60 or 15
+        s.worldPreview=true;previewTime=15
         local w,h=bridge.extent()
-        local width=crowd and 604 or 340
+        local width=340
         place(previewExit,"UIParent",math.max(0,math.floor((w-width)/2)),h-68,width,52)
         place(sample.exitBg,previewExit,0,0,width,52)
-        show(sample.pause.object,crowd);show(sample.practiceLabel,crowd);show(sample.practiceHelp,crowd)
-        if crowd then
-            local p=store.data
-            local how=p.modifier=="none" and "Hover" or labels[p.modifier].." + hover"
-            local help=p.hover and (how.."   /   "..p.hover_delay.." ms") or "Hover off"
-            call(sample.practiceHelp,"SetText","Practice only   /   "..help)
-            setButton(sample.pause,"Pause motion",false)
-            s.practiceTarget()
-        end
         place(sample.returnButton.object,previewExit,width-181,6,175,40)
         setButton(sample.returnButton,"Back to settings   "..previewTime.."s",false)
         show(root,false);show(previewExit,true);call(previewExit,"Raise")
@@ -650,15 +643,12 @@ function Settings.new(api,bridge,store,callbacks)
         end)
         surface(root,colors.line,307,133,1,370)
         local presetRow=widget("emptywidget",pages.appearance,"presets",0,57,550,40)
-        local presets={
-            {title="Native",values={width=76,height=20}},
-            {title="Compact",values={width=126,height=14,font_size=11,opacity=95,names=true,health_text=false,mana=false}},
-            {title="Healer",values={width=166,height=20,font_size=12,opacity=100,names=true,health_text=true,mana=true,focus_health=false}},
-            {title="Large",values={width=206,height=24,font_size=14,opacity=100,names=true,health_text=true,mana=true}},
-            {title="Tall",values={width=84,height=40}},
-        }
+        local presets=Store.presets()
+        local gap=8
+        local buttonWidth=math.floor((CONTENT_WIDTH-(#presets-1)*gap)/#presets)
         for i,preset in ipairs(presets) do
-            preset.button=button(presetRow,"preset_"..i,preset.title,(i-1)*111,1,105,35,function()
+            preset.title=preset.title.."   "..preset.values.width.." x "..preset.values.height
+            preset.button=button(presetRow,"preset_"..i,preset.title,(i-1)*(buttonWidth+gap),1,buttonWidth,35,function()
                 commitEntries()
                 for k,v in pairs(preset.values) do store.data[k]=v end
                 changed()
@@ -681,34 +671,16 @@ function Settings.new(api,bridge,store,callbacks)
             addRow("display",e[1],e[2],"toggle",62+i*43)
         end
         addRow("targeting","hover","Hover to select","toggle",57)
-        choices("targeting","modifier","Required key",98,{{"none","None"},{"shift","Shift"},{"control","Ctrl"},{"alt","Alt"}})
+        choices("targeting","modifier","Hold for hover",98,{{"none","None"},{"shift","Shift"},{"control","Ctrl"},{"alt","Alt"}})
         choices("targeting","hover_delay","Hover delay",139,{{0,"Instant"},{50,"50 ms"},{100,"100 ms"},{200,"200 ms"}})
-        addRow("targeting","click","Left-click to select","toggle",180)
-        addRow("targeting","right_toggle","Right-click a bar to toggle hover","toggle",221)
-        addRow("targeting","focus_health","HP only on target or hover","toggle",262)
-        button(pages.targeting,"manage_hover","Hover shortcut",0,304,550,35,callbacks.manage)
-        shortcutHelp=label(pages.targeting,"targeting_help","Choose which hover controls follow your hotbar key.",6,344,540,27,12,colors.muted)
-        addRow("native","native_cover","Cover the original plate","toggle",64)
-        local nativeHelp=widget("emptywidget",pages.native,"native_help",0,118,CONTENT_WIDTH,242)
-        surface(nativeHelp,colors.panel,0,0,550,242)
-        label(nativeHelp,"native_help_title","Still seeing the old name?",16,12,505,29,17,colors.gold)
-        label(nativeHelp,"native_help_body","The cover matches your bar. A smaller bar can leave edges visible.",16,49,518,25,13)
-        label(nativeHelp,"native_help_align","Centre it over the original and choose the closest size.",16,76,518,25,13)
-        for i,size in ipairs({{76,20},{84,40}}) do
-            button(nativeHelp,"match_"..i,"Align  "..size[1].." x "..size[2],16+(i-1)*261,112,252,34,function()
-                store.data.width,store.data.height=size[1],size[2]
-                store.data.offset=0;store.data.native_cover=true;changed()
-            end)
-        end
-        label(nativeHelp,"native_options_guide","Game Settings > Name Info",16,178,290,36,13,colors.muted)
-        button(nativeHelp,"native_options","Open game options",317,178,211,36,function()
-            local opened=false
-            if type(callbacks.openGameOptions)=="function" then
-                local ok,value=pcall(callbacks.openGameOptions);opened=ok and value==true
-            end
-            if opened then s.close() else notice="Open game Options manually.";refresh() end
-        end)
-        rows.native[#rows.native+1]={kind="help",container=nativeHelp}
+        choices("targeting","pass_key","Hold for camera",180,{{"ctrl_alt","Ctrl + Alt"},{"shift","Shift"},{"control","Ctrl"},{"alt","Alt"}})
+        addRow("targeting","focus_health","HP only on target or hover","toggle",221)
+        label(pages.targeting,"camera_note","Hold your camera key before right-dragging over a bar.",12,263,530,30,13,colors.muted)
+        cameraHelp=label(pages.targeting,"camera_help","",12,293,530,27,13,colors.muted)
+        button(pages.targeting,"manage_hover","Hover shortcut",334,329,209,35,callbacks.manage)
+        addRow("native","native_cover","Solid bar background","toggle",60)
+        addRow("native","marks_above","Marks above all bars","toggle",102)
+        label(pages.native,"marks_help","Click through a raid mark to select the player on the bar underneath.",12,148,530,28,13,colors.muted)
         surface(root,colors.line,20,517,856,1)
         sample.hint=label(root,"hint","",21,525,440,21,12,colors.text)
         statusLabel=label(root,"status","",21,547,440,22,12,colors.gold)
@@ -727,20 +699,13 @@ function Settings.new(api,bridge,store,callbacks)
         button(root,"undo","Undo edits",576,532,92,35,function()
             if originalState then restore(originalState) end
         end)
-        previewButton=button(root,"world_preview","Preview on screen",675,532,125,35,function() startPreview(false) end)
+        previewButton=button(root,"world_preview","Preview on screen",675,532,201,35,startPreview)
         previewButton.primary=true
-        button(root,"crowd","Raid test",807,532,69,35,function() startPreview(true) end)
         local made,exit=call(interface,"CreateEmptyWindow","mazrim_rf_plates_preview_exit","UIParent")
         if not made or not exit then return false end
         previewExit=exit;widgets[#widgets+1]=exit
         show(exit,false)
         sample.exitBg=surface(exit,colors.canvas,0,0,340,52)
-        sample.practiceLabel=label(exit,"practice_target","",14,3,274,24,15,colors.gold)
-        sample.practiceHelp=label(exit,"practice_help","",14,26,280,22,12,colors.muted)
-        sample.pause=button(exit,"pause_motion","Pause motion",294,6,121,40,function()
-            s.paused=not s.paused
-            setButton(sample.pause,s.paused and "Resume motion" or "Pause motion",s.paused)
-        end)
         sample.returnButton=button(exit,"return","Back to settings",159,6,175,40,leavePreview)
         sample.returnButton.primary=true
         built=not failed;show(root,false)

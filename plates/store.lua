@@ -10,28 +10,55 @@ local enums = {
     original_colour = {auto=true, yellow=true, green=true, blue=true, purple=true, red=true, orange=true},
     custom_mode = {fixed=true, relationship=true},
     modifier = {none=true, shift=true, control=true, alt=true},
+    mouse_input = {press=true},
+    pass_key = {ctrl_alt=true, shift=true, control=true, alt=true},
     hover_delay = {[0]=true, [50]=true, [100]=true, [200]=true},
     hover_shortcut = {hotbar=true, none=true, raid_status=true, ctrl_shift=true, shift_alt=true, ctrl_shift_alt=true},
 }
 
+local function layout(width,height,font)
+    return {width=width,height=height,font_size=font,names=true,distance=true,
+        mana=true,health_text=true,focus_health=false}
+end
+
+local function balanced() return layout(108,40,13) end
+
+function Store.presets()
+    return {
+        {title="Compact",values=layout(86,32,12)},
+        {title="Balanced",values=balanced()},
+        {title="Healer",values=layout(128,50,15)},
+    }
+end
+
 function Store.defaults()
-    return Appearance.classDefaults({enabled=false, width=76, height=20, offset=0, font_size=12, opacity=100, range=120,
-        palette="original", names=true, health_text=true, mana=false, distance=false,
-        show_team=true, show_self=false, show_target=true, hide_full=false, show_dead=false, show_bloodlust=true,
-        hover=false, modifier="none", hover_delay=0, hover_shortcut="none", hover_slot=0, hover_key="", click=true, launcher_x=22, launcher_y=165,
-        native_cover=true, quiet_full=false, right_toggle=false, focus_health=true,
+    local defaults={enabled=false, offset=0, opacity=100, range=120, palette="ally",
+        show_team=true, show_self=false, show_target=true, hide_full=false, show_dead=false, show_bloodlust=false,
+        hover=false, modifier="none", hover_delay=0, hover_shortcut="none", hover_slot=0, hover_key="",
+        mouse_input="press",
+        pass_key="ctrl_alt", launcher_x=22, launcher_y=165,
+        native_cover=true, marks_above=true, quiet_full=false,
         original_colour="auto", custom_mode="fixed", custom_colour="#328093",
         custom_self="#A09242", custom_party="#328093", custom_raid="#488420",
         custom_friendly="#488420", custom_bloodlust="#614886", custom_text="#F2F7F5",
         custom_highlight="#F5C263", custom_mana="#4A87EB", custom_missing="#121813",
-        custom_dead="#546163"})
+        custom_dead="#546163"}
+    for k,v in pairs(balanced()) do defaults[k]=v end
+    return Appearance.classDefaults(defaults)
 end
 
 function Store.clean(values)
     local result = Store.defaults()
     if type(values) ~= "table" then return result end
+    -- The fitting test kept the original bar layout in the inactive slot.
+    -- Read it once when migrating, without modifying either saved record.
+    local restore=values.mouse_input=="game"
     for key, default in pairs(result) do
         local value = values[key]
+        if restore and (key=="width" or key=="height" or key=="offset") then
+            local prior=values["alternate_"..key]
+            if type(prior)=="number" and prior==prior then value=prior end
+        end
         if bounds[key] then
             if type(value) == "number" and value == value then
                 result[key] = math.floor(math.max(bounds[key][1], math.min(bounds[key][2], value)))
@@ -43,6 +70,7 @@ function Store.clean(values)
             if color then result[key] = color end
         elseif type(default) == "boolean" and type(value) == "boolean" then result[key] = value end
     end
+    if result.modifier==result.pass_key then result.pass_key="ctrl_alt" end
     if result.hover_shortcut=="hotbar" then
         local slot,key=values.hover_slot,values.hover_key
         if type(slot)=="number" and slot>=1 and slot<=72 and slot%1==0
