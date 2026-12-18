@@ -1,5 +1,5 @@
 -- Standalone lifecycle. Shared data reader and renderer are first-party modules.
-local addon={name="Mazrim Raid Frames",author="Mazrim",version="0.3.0",
+local addon={name="Mazrim Raid Frames",author="Mazrim",version="0.3.1",
   desc="Raid frames and overhead bars."}
 local current,generation,opening=nil,0,false
 local function member(object,key)
