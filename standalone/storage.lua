@@ -85,7 +85,7 @@ local function validateCore(raw,profile)
         for _,key in ipairs({"name","health","distance"})do if oldOptions.text_positions[key]==nil then options.text_positions[key]=nil end end
       end
       if type(options.indicators)=="table"and type(oldOptions.indicators)=="table"then
-        for _,key in ipairs({"health_style","hatch_mode","hatch_opacity"})do if oldOptions.indicators[key]==nil then options.indicators[key]=nil end end
+        for _,key in ipairs({"health_style","hatch_mode","hatch_opacity","raid_marks"})do if oldOptions.indicators[key]==nil then options.indicators[key]=nil end end
       end
       if oldOptions.member_layout==nil then options.member_layout=nil end
       if type(oldOptions.member_layout)=="table"and type(options.member_layout)=="table"then
@@ -150,9 +150,11 @@ function S.new(api,alive)
   -- only validated data, keep an exact semantic backup, and verify both writes.
   -- This cannot recover root files removed by a manager BEFORE this code runs.
   local resolved={}
+  local settingsSeen=false
   local function read(path,guard)
     local ok,value=fileCall(guard,"Read",path)
     if not ok then return false end
+    if path==S.PATH and value~=nil then settingsSeen=true end
     local tried=resolved[path];resolved[path]=true
     -- A readback failure must never trigger another migration or replace a
     -- partially written primary with stale legacy data.
@@ -176,6 +178,7 @@ function S.new(api,alive)
     end
     if existing==nil and not checkedWrite(backup)then return false end
     if not checkedWrite(path)then return false end
+    if path==S.PATH then settingsSeen=true end
     return true,copy
   end
   function s.tutorialSeen(current)
@@ -219,7 +222,33 @@ function S.new(api,alive)
     if not ok or v==false then s.status="Save failed; changes remain in this session.";return false end
     local good,copy=B.call(f,"Read",S.PATH)
     if not good or not S.equal(c,copy) then s.status="Save attempted; read-back NOT confirmed.";return false end
+    settingsSeen=true
     s.status="Saved and checked: "..S.PATH;return true
+  end
+  -- A completed Shift-drag commits only the main frame anchor. Preserve
+  -- the saved layout, profile snapshots and any unsaved edits in the studio.
+  function s.rememberPosition(x,y,current)
+    if type(current)~="function"or s.blocked or not active(current)then return false end
+    local ok,raw=read(S.PATH,current)
+    if not active(current)then return false end
+    if not ok or (raw==nil and settingsSeen) or (raw~=nil and not S.validate(raw))then
+      s.blocked=true;s.status="Could not read saved settings. Saving is blocked.";return false
+    end
+    local payload=Preferences.copy(raw or S.defaults())
+    if not payload then return false end
+    local v=payload.view
+    if v.position=="custom"and v.x==x and v.y==y then return true end
+    v.position,v.x,v.y="custom",x,y
+    if not S.validate(payload)then return false end
+    local wrote,result=fileCall(current,"Write",S.PATH,payload)
+    if not wrote or result==false then return false end
+    local verified,copy=read(S.PATH,current)
+    if not active(current)then return false end
+    if not verified or not S.equal(payload,copy)then
+      s.blocked=true;s.status="Could not verify the frame position. Saving is blocked.";return false
+    end
+    s.status="Frame position saved. Use Save settings for other changes."
+    return true
   end
   -- Add one saved profile while leaving unrelated disk data intact.
   function s.saveNewProfile(name,profile,current,owner)
