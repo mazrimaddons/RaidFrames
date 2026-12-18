@@ -235,6 +235,12 @@ function M.new(api)
                 nameKnown=nameOK and validName(name)
             end
             if not nameKnown then name=nil end
+            -- Offline members can retain a unit ID and cached health. Read
+            -- status inside the same identity checks as the resource pair.
+            local statusOK,offline,statusWhy=read("UnitIsOffline",token)
+            if statusWhy=="cancelled" then return unresolved(statusWhy) end
+            local offlineKnown=statusOK and type(offline)=="boolean"
+            if not offlineKnown then offline=nil end
             local healthOK,hp,healthWhy=read("UnitHealth",token)
             if healthWhy=="cancelled" then return unresolved(healthWhy) end
             local maxHP,hpKnown=nil,false
@@ -289,6 +295,7 @@ function M.new(api)
             if not stillOK then return unresolved(stillWhy) end
             if after~=id or stillMember~=true then return unresolved("member_changed") end
             return {contract=1,state="partial",token=token,identity=id,name=name,nameKnown=nameKnown,
+                offlineKnown=offlineKnown,offline=offline,
                 hp=hp,maxHp=maxHP,hpKnown=hpKnown,mana=mana,maxMana=maxMana,manaKnown=manaKnown,
                 distanceM=distance,distanceKnown=distanceKnown,
                 authority=authority,authorityKnown=authorityKnown,selfKnown=selfKnown,isSelf=isSelf,

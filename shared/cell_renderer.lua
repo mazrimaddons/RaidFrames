@@ -108,12 +108,14 @@ local function textLayout(row,w,h,display,offline,layout,ui)
  font=math.min(font,math.max(10,h-layout.mana-4))
  local crown=not layout.dead and row.authorityKnown==true and(row.authority=="leader"or row.authority=="subleader")
  local nx=crown and 16 or(layout.custom and 6 or 4);local ny=2;local nh=font+2
- local reserve=layout.badge and 13 or 0
- local sx,sy,sw=4,h-layout.mana-nh,w-8-reserve;local nw=w-nx-2-reserve;local status=layout.dead and""or healthText(row,display.health_text,offline)
+ if layout.loot then nx=nx+11 end
+ local reserve=(layout.badge and 13 or 0)+layout.markSpace
+ local pad=4
+ local sx,sy,sw=pad,h-layout.mana-nh,w-4-pad-reserve;local nw=w-nx-2-reserve;local status=layout.dead and""or healthText(row,display.health_text,offline)
  if h-layout.mana<font*2+4 and status~=""then
   sw=math.min(w*0.45,math.max(16,#status*font*0.55));sx=w-sw-3-reserve;sy=ny;nw=math.max(1,sx-nx-3)
  end
- return {font=font,crown=crown,nx=nx,ny=ny,nw=nw,nh=nh,sx=sx,sy=sy,sw=sw,status=status}
+ return {font=font,crown=crown,nx=nx,ny=ny,nw=math.max(1,nw),nh=nh,sx=sx,sy=sy,sw=math.max(1,sw),status=status}
 end
 local function scopeAccepted(row,scope,state)
  return type(scope)=="table"and scope.contract==1 and not(row.offlineKnown==true and row.offline==true)
@@ -139,7 +141,7 @@ local function cornerIconPlan(row,w,h,display,layout,scope,state,prefs,icons)
  local fromTop=position=="top_left"or position=="top_right"
  local function bounded(v,fallback,lo,hi)return finite(v)and v%1==0 and v>=lo and v<=hi and v or fallback end
  local spacing=bounded(icons.spacing,1,0,12);local limit=bounded(icons.max_visible,3,1,6);local timerSize=bounded(icons.timer_size,9,8,16)
- local reserve=layout.badge and 13 or 0
+ local reserve=(layout.badge and 13 or 0)+layout.markSpace
  local cursor=fromLeft and 3 or w-3-reserve
  for i=1,math.min(#scope.items,12)do
   local a=scope.items[i]
@@ -158,7 +160,7 @@ local function cornerIconPlan(row,w,h,display,layout,scope,state,prefs,icons)
    if t.status~=""and t.sy<y+iconSize and t.sy+t.nh>y then left=math.max(left,t.sx+math.min(t.sw,math.ceil(#t.status*t.font*0.7)+4)+2)end
    local x
    if fromLeft then
-    if t.crown and y<15 then cursor=math.max(cursor,16)end
+    if (t.crown or layout.loot) and y<15 then cursor=math.max(cursor,t.nx)end
     x=cursor
     local required=display.show_names and t.ny<y+iconSize and t.ny+t.nh>y and 15 or 0
     if t.status~=""and t.sy<y+iconSize and t.sy+t.nh>y then required=math.max(required,math.min(t.sw,math.ceil(#t.status*t.font*.7)+4))end
@@ -252,7 +254,7 @@ local function iconPlan(row,w,h,display,layout,scope,state,prefs,icons)
    p.x=left+(fromLeft and i-1 or #plan-i)*(iconSize+spacing);p.y=icons.anchor.y*h/1000-iconSize/2
   elseif iconPoint(point)then p.x=point.x*w/1000-iconSize/2;p.y=point.y*h/1000-iconSize/2
   else
-   p.x=fromLeft and 3+(i-1)*(iconSize+spacing)or w-4-(layout.badge and 13 or 0)-i*iconSize-(i-1)*spacing
+   p.x=fromLeft and 3+(i-1)*(iconSize+spacing)or w-4-(layout.badge and 13 or 0)-layout.markSpace-i*iconSize-(i-1)*spacing
    p.y=fromTop and 2 or h-layout.mana-iconSize-2
   end
  end
@@ -287,6 +289,26 @@ local function stableTimerFont(c,p,generation)
  end
  if entry then entry.seen=generation;return entry.font end
  return p.font
+end
+local function stackCount(c,chip,i,p,ui)
+ local n=p and p.a.observed==true and p.a.estimated~=true and p.a.stacks
+ if finite(n) and n>1 and n<=999 and n%1==0 then
+  local value=string.format("%d",n)
+  local available=p.size-(p.timer~="" and p.font+2 or 0)
+  local size=math.min(10,available-1,math.floor((p.size-2)/widthOf(value,1)))
+  if size>=8 then
+   if not chip.stack then
+    chip.stack=ui.label("stacks"..c.nativeID.."_"..i,c.decor,size)
+    if not chip.stack then return end
+    ui.call(chip.stack.style,"SetShadow",true)
+    ui.colour(chip.stack.style,1,.85,.36,1)
+   end
+   ui.checked(chip.stack.style,"SetFontSize",size)
+   ui.place(chip.stack,c.decor,p.x+1,p.y,p.size-2,size+1)
+   ui.text(chip.stack,value);ui.show(chip.stack,true);return
+  end
+ end
+ if chip.stack then ui.show(chip.stack,false) end
 end
 local function paintIcons(c,plan,ui,identity)
  local historical={};c.effectIconFallback=false;c.iconRects={}
@@ -336,6 +358,7 @@ local function paintIcons(c,plan,ui,identity)
   else
    ui.show(chip.background,false);ui.show(chip.label,false);if chip.icon then ui.show(chip.icon,false)end;chip.item=nil
   end
+  stackCount(c,chip,i,p,ui)
   local afterID=chip.item and Watch.id(chip.item.id)
   if beforeID~=afterID or beforePath~=chip.iconPath then c.iconRenderGeneration=(c.iconRenderGeneration or 0)+1 end
  end
@@ -496,7 +519,7 @@ local function overlaps(rect,x,y,w,h)
  return x<rect.x+rect.w and x+w>rect.x and y<rect.y+rect.h and y+h>rect.y
 end
 local function freeTextPosition(c,x,y,width,height,barWidth,barHeight,crown,protectText)
- local blocked=false
+ local blocked=c.markRect and overlaps(c.markRect,x,y,width,height) or c.lootRect and overlaps(c.lootRect,x,y,width,height) or false
  for _,icon in ipairs(c.iconRects)do if overlaps(icon,x,y,width,height)then blocked=true;break end end
  if protectText and not blocked then
   for _,text in ipairs(c.textRects)do if overlaps(text,x,y,width,height)then blocked=true;break end end
@@ -504,6 +527,8 @@ local function freeTextPosition(c,x,y,width,height,barWidth,barHeight,crown,prot
  if protectText and crown and x<14 and y<15 and y+height>3 then blocked=true end
  if not blocked then return x,y end
  local obstacles={}
+ if c.markRect then obstacles[#obstacles+1]=c.markRect end
+ if c.lootRect then obstacles[#obstacles+1]=c.lootRect end
  for _,icon in ipairs(c.iconRects)do obstacles[#obstacles+1]=icon end
  for _,text in ipairs(c.textRects)do obstacles[#obstacles+1]=text end
  if crown then obstacles[#obstacles+1]={x=2,y=3,w=12,h=12}end
@@ -535,6 +560,50 @@ local function fitHealthWidth(c,value,number,font,width,limit)
  return value,font,textWidth(c,"health",value,font)
 end
 
+-- Only the grid receives these decorations. No input or game widget changes.
+local function paintInfo(c,model,layout,w,h,ui)
+ -- The game's combat border wraps the combined HP and mana area.
+ if model.combat and not c.combatOutline and not c.combatFallback then
+  c.combatOutline=ui.combatArt and ui.combatArt(c.decor)
+  if not c.combatOutline then c.combatFallback=four(c.decor,ui) end
+ end
+ if c.combatOutline then
+  if model.combat then ui.place(c.combatOutline,c.decor,-2,-2,w+4,h+2) end
+  ui.show(c.combatOutline,model.combat)
+ elseif c.combatFallback then
+  outline(c.combatFallback,c.decor,0,0,w,h,2,{1,.08,.04,1},model.combat,ui)
+ end
+ if model.loot then
+  if not c.lootBag then c.lootBag=four(c.decor,ui) end
+  local x=layout.text.crown and 16 or 4
+  local bag=c.lootBag
+  piece(bag[1],c.decor,x,7,9,7,{.24,.12,.03,1},ui)
+  piece(bag[2],c.decor,x+1,8,7,5,{1,.73,.19,1},ui)
+  piece(bag[3],c.decor,x+2,4,5,2,{1,.85,.39,1},ui)
+  piece(bag[4],c.decor,x+3,6,3,2,{.51,.28,.04,1},ui)
+ elseif c.lootBag then for i=1,4 do ui.show(c.lootBag[i],false) end end
+end
+local function gridMark(c,index,w,h,badge,ui)
+ c.markRect=nil
+ if index and not c.raidSign then
+  local ok,image=ui.call(c.decor,"CreateImageDrawable","ui/hud/overhead_mark.dds","background")
+  if ok and image then
+   c.raidSign=image
+   ui.call(image,"EnablePick",false);ui.call(image,"Clickable",false)
+  end
+ end
+ local image=c.raidSign
+ if not image then return 0 end
+ if index and index~=c.raidSignIndex then
+  local ok,r=ui.call(image,"SetCoords",(index-1)%4*64,math.floor((index-1)/4)*75,64,75)
+  c.raidSignIndex=ok and r~=false and index or nil
+ end
+ if not index or index~=c.raidSignIndex then ui.show(image,false);return 0 end
+ local size=math.min(18,math.max(10,math.floor((h-4)/2)),math.floor(w/4))
+ c.markRect={x=w-2-size-(badge and 13 or 0),y=2,w=size,h=size}
+ piece(image,c.decor,c.markRect.x,2,size,size,{1,1,1,1},ui)
+ return size+1
+end
 local function paintText(c,row,display,offline,layout,palette,ui,options,w,h)
  local t=layout.text
  local name=(layout.dead or display.show_names)and P.text(row.name,128)or"";local nameWidth=textWidth(c,"name",name,t.font);local healthWidth=textWidth(c,"health",t.status,t.font)
@@ -551,7 +620,7 @@ local function paintText(c,row,display,offline,layout,palette,ui,options,w,h)
    font=math.min(font,math.max(10,math.floor(inner/2)-2))
    nh=math.min(font+2,math.floor(inner/2));sh=nh
    nx=math.max(1,math.min(t.nx,w-2));ny=1;nw=math.max(1,math.min(t.nw,w-1-nx))
-   sx=1;sy=h-1-sh;sw=w-2
+   sx=1;sy=h-1-sh;sw=w-1-sx
   else
    nh=math.min(font+2,inner);sh=nh;ny=h-1-nh;sy=ny
   end
@@ -578,10 +647,12 @@ local function paintText(c,row,display,offline,layout,palette,ui,options,w,h)
   dx,dy,dw,dh=anchoredText(positions and positions.distance,width,dh,w,h,dx,dy,dw)
   if automatic then
    local left=not stacked and name~=""and math.max(1,math.min(t.nx,w-4))or 1
-   local available=w-1-left
+   local right=w-1
+   if c.markRect and h-1-sh<c.markRect.y+c.markRect.h then right=c.markRect.x-1 end
+   local available=math.max(1,right-left)
    if t.status~=""then dw=math.min(dw,math.max(1,math.floor(available*.55)))end
    if not stacked and name~=""then dw=math.min(dw,math.max(1,math.floor(available*.45)))end
-   dh=sh;dx=w-1-dw;dy=h-1-dh
+   dh=sh;dx=math.max(1,right-dw);dy=h-1-dh
    if stacked then sw=math.max(1,dx-1-sx)
    elseif name~=""then
     nx=left
@@ -599,6 +670,22 @@ local function paintText(c,row,display,offline,layout,palette,ui,options,w,h)
     if nx>=dx-1 then nx=1 end
     nw=math.max(1,math.min(nw,dx-2-nx))
    end
+  end
+ end
+ -- Custom text anchors can put the first letter underneath a live indicator.
+ -- Constrain only overlapping text. Keep the saved placement unchanged.
+ if layout.loot or t.crown or c.markRect or layout.badge then
+  local left=1
+  if ny<15 then
+   if c.lootRect then left=math.max(left,c.lootRect.x+c.lootRect.w+2)
+   elseif t.crown then left=math.max(left,16) end
+  end
+  local right=w-1
+  if layout.badge and ny<14 then right=w-14 end
+  if c.markRect and ny<c.markRect.y+c.markRect.h then right=c.markRect.x-1 end
+  if nx<left or nx+nw>right then
+   nx=math.max(left,math.min(nx,right-nw))
+   nw=math.max(1,math.min(nw,right-nx))
   end
  end
  c.textBounds={width=w,height=h}
@@ -667,6 +754,7 @@ function R.paint(c,row,rect,display,hover,ui,options,state)
  local base=custom and baseColour(row,key,palette,type(options.member_layout)=="table"and options.member_layout.ordering or nil)or colour(defaults,family(key)or"neutral")
  local prefs=type(options.indicators)=="table"and options.indicators or{}
  local healthStyle=prefs.health_style=="badge"and"badge"or prefs.health_style=="hatch"and"hatch"or"outline"
+ if model.combat and model.lowHealth and healthStyle=="outline" then healthStyle="badge" end
  local showMana=display.show_mana and not model.dead
  local mh=showMana and(custom and 2 or 6)or 0
  local layout={custom=custom,dead=model.dead,mana=mh,badge=model.lowHealth and healthStyle=="badge",family=not offline and family(key)or nil,base=base,hp=model.hp,fill={x=1,y=1,w=w-2,h=h-mh-2}}
@@ -696,7 +784,10 @@ function R.paint(c,row,rect,display,hover,ui,options,state)
  end
  -- Clear any prior owned overlays when switching back from Ellesmere.
  ui.show(c.baseOverride,false);ui.show(c.manaOverride,false)
+ layout.loot=model.loot
+ layout.markSpace=gridMark(c,model.mark,w,h,layout.badge,ui)
  layout.text=textLayout(row,w,h,display,offline,layout,ui)
+ c.lootRect=model.loot and {x=layout.text.crown and 16 or 4,y=4,w=9,h=10} or nil
  local scope=type(state.auras)=="table"and state.auras or nil
  local prefs=type(options.auras)=="table"and options.auras or{}
  local plan=model.dead and{}or iconPlan(row,w,h,display,layout,scope,state,prefs,options.aura_icons);local historical=paintIcons(c,plan,ui,row.identity)
@@ -705,8 +796,11 @@ function R.paint(c,row,rect,display,hover,ui,options,state)
  local hatchShown=healthWarning(c,w,h,layout,model,healthStyle,palette,type(options.indicators)=="table"and options.indicators or{},ui)
  ui.show(c.effectTintHost,materialShown or hatchShown)
  paintText(c,row,display,offline,layout,palette,ui,options,w,h-mh)
- outline(c.targetOutline,c.decor,0,0,w,h,1,colour(palette,"target"),model.target,ui)
- outline(c.hoverOutline,c.decor,1,1,w-2,h-2,1,colour(palette,"hover"),model.hover,ui)
+ paintInfo(c,model,layout,w,h,ui)
+ local edge=model.combat and 2 or 0
+ outline(c.targetOutline,c.decor,edge,edge,w-2*edge,h-2*edge,1,colour(palette,"target"),model.target,ui)
+ edge=edge+1
+ outline(c.hoverOutline,c.decor,edge,edge,w-2*edge,h-2*edge,1,colour(palette,"hover"),model.hover,ui)
  if model.lowMana then piece(c.manaWarning,c.decor,w-8,h-5,6,3,colour(palette,"low_mana"),ui)else ui.show(c.manaWarning,false)end
  ui.checked(c.root,"SetAlpha",model.alpha);c.row=row;c.rect=rect;c.visualState=model;c.theme=custom and"ellesmere"or"native"
  ui.show(c.decor,true);ui.show(c.root,true);return true

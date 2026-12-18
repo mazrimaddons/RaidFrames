@@ -18,10 +18,10 @@ local copy={
  appearance={"Appearance","Original uses the game's role colours. Ellesmere uses your own colours.\nThe example updates as you change your settings."},
  ordering={"Layout Preset","Automatically sorts your raid into the slots you choose.\nOnly you see this layout—it doesn't change the raid's actual groups."},
  layout={"General Settings","Size and arrange your frames, set visibility and choose tracking options."},
- healing={"Indicators","Warnings use known readings. Unknown information stays unknown."},
+ healing={"Indicators","A glowing red border means combat. A gold bag marks the loot distributor.\nIn combat, a badge replaces the low health outline."},
  effects={"Buffs & Debuffs","Find an effect, then choose its icon, frame appearance or screen alert."},
  profiles={"Profiles","Save setups for different characters, groups and roles.\nYour hover targeting choice is kept separately."},
- status={"Data coverage","Optional checks to help when something isn't working."},
+ status={"Advanced","Adjust raid scanning and manage your alert history."},
  known_issues={"Known issues","Game and API limits in this version."}}
 local knownIssues={
  {"Wrong HP after switching",
@@ -70,6 +70,7 @@ function U.new(ui,parent)
  priority_height="Set the height of Priority frames only. Typing a number switches to a custom Priority size.",
  font="Change the size of names and health text.",
  reset_layout="Restore the default size and position. You can confirm or undo it.",
+ ind_marks="Show numbers, star, heart and X on both grids. Overhead bars are separate.",
  ind_target="Highlight the player you have selected.",ind_hover="Highlight the frame under your mouse.",
  ind_health="Show a warning when someone's health is low.",health_styles="Choose how the low-health warning looks.",health_threshold="Show the warning at or below this health percentage.",
  ind_mana="Show a marker when someone's mana is low.",mana_threshold="Show the marker at or below this mana percentage.",
@@ -78,9 +79,6 @@ function U.new(ui,parent)
  show_distance="Show distance on frames when it is known.",
  hatch_mode="Mark missing health with stripes, a solid fill or both.",hatch_opacity="Choose how see-through the missing-health effect is.",
  hots="Show your selected buffs.",debuffs="Show your selected debuffs.",
- target_trace="Record a short targeting test to help investigate problems.",target_trace_save="Save this targeting test again.",
- resource_check="Check which health and mana readings the game provides.",
- raid_aura_member="Choose a raid member for this check.",raid_aura_run="Check this member's debuffs without targeting them.",
  appearance_role_icon="Show a small role icon beside each name.",
  theme_native="Use the game's original frame style and role colours.",theme_ellesmere="Use Ellesmere-style frames with your own colours.",
  appearance_design="Choose a frame style and how names and bars look.",appearance_colours="Choose colours for frames, names, bars and warnings.",
@@ -281,20 +279,6 @@ function U.new(ui,parent)
   return o
  end
  local function on(v)return v and "On"or"Off"end
- local function traceRow(ctx,x,y,w)
-  local active=ctx.traceActive==true
-  local enabled=active or(ctx.armed==true and ctx.canArm==true and ctx.traceAvailable==true)
-  row("target_trace","Rapid-hover check",active and"Stop and save"or"Record 10 seconds",x,y,w,enabled)
- end
- local function tracePanel(ctx,x,y,w,compact)
-  traceRow(ctx,x,y,w)
-  line("trace_help","Record, then move across raid members quickly.",x,y+31,w,compact and 18 or 25,11,true)
-  line("trace_status",P.text(ctx.traceStatus or"No test recorded.",84),x,y+(compact and 51 or 64),w,compact and 22 or 32,10,true)
-  line("trace_path","Mazrim_Raid_Frames/.data/target-check.txt",x,y+(compact and 76 or 101),w,16,10,true)
-  if ctx.traceReport==true and ctx.traceActive~=true then
-   button("target_trace_save",x,y+(compact and 98 or 126),192,29,ctx.traceSaved==true and"Saved"or"Retry save",ctx.traceSaved~=true)
-  end
- end
  local function sampleFor(prefs,names)
   local key="";for _,name in ipairs(names or{})do key=key.."|"..name end
   if not s.orderingSample or s.orderingSample.rules~=prefs or s.orderingSample.classKey~=key then
@@ -712,7 +696,7 @@ function U.new(ui,parent)
   local rule=ctx.effectDetail and ctx.effectDetail.rule or ctx.ruleID and W.rule(a,ctx.ruleID)
   s.switchStates={appearance_role_icon=options.appearance.role_icon,mana=ctx.config.settings.display.show_mana,show_distance=options.appearance.show_distance,
    return_target=options.input.return_target,raid_tracker=a.raid_tracker,ordering_enabled=options.member_layout.ordering.enabled and options.member_layout.enabled,
-   ind_target=i.target,ind_hover=i.hover,ind_health=i.low_health,ind_mana=i.low_mana,large_alerts=a.large_alerts,
+   ind_marks=i.raid_marks,ind_target=i.target,ind_hover=i.hover,ind_health=i.low_health,ind_mana=i.low_mana,large_alerts=a.large_alerts,
    hots=a.hots,debuffs=a.debuffs,addon_frames=ctx.config.visibility.frames,
    icon_grouped=options.aura_icons.grouped~=false}
   if rule then s.switchStates.rule_enabled=rule.enabled end
@@ -770,7 +754,6 @@ function U.new(ui,parent)
     or kind=="preview"and{"Preview profile","Review it before saving a separate profile."}
     or{"Receive profile","Receive a friend's whisper or paste their full code."}
   end
-  if s.page=="status"then heading=({{"Data coverage","Optional checks to help when something isn't working."},{"Targeting checks","Optional checks for targeting problems."},{"Debuff checks","Check what the game reports for one raid member."},{"Tracking","Extra raid tracking settings."}})[math.min(4,s.section)]end
   line("page_title",heading[1],left,top,cw-112,26,19)
   line("page_sub",heading[2],left,top+30,cw,32,11,true)
   if ctx.picker or ctx.resetPending or ctx.alertWarning then display(s.labels.page_title,false);display(s.labels.page_sub,false)end
@@ -871,7 +854,8 @@ function U.new(ui,parent)
      line("health_example_"..i,values[i].."% HP",left+(i-1)*band,yy+fh+4,band-8,17,11,true)
     end
    else
-   local list={{"ind_target","Selected target outline",on(o.indicators.target)},
+   local list={{"ind_marks","Show raid marks",on(o.indicators.raid_marks)},
+    {"ind_target","Selected target outline",on(o.indicators.target)},
     {"colour_target","Selected target colour",o.colours.target,colour=true},
     {"ind_hover","Pointer highlight",on(o.indicators.hover)},
     {"colour_hover","Hover highlight colour",o.colours.hover,colour=true},
@@ -1035,33 +1019,12 @@ function U.new(ui,parent)
     end
    end
   else
-   local compact=ph<570;s.totalPages=4;s.section=math.min(s.section,s.totalPages)
-   if s.section==1 then
-    row("resource_check","Resource check",ctx.probeRunning and"Stop check"or"Run check",left,yy,cw,ctx.canProbe)
-    line("explain",string.format("PARTIAL  ·  %d names  ·  %d HP  ·  %d mana",ctx.named or 0,ctx.hp or 0,ctx.mana or 0),left,yy+37,cw,22,12)
-    line("aura_status",ctx.auraStatus or"Aura coverage: unknown",left,yy+62,cw,32,10,true)
-    line("probe_status",ctx.probeStatus or"",left,yy+98,cw,26,10,true)
-    line("feedback",ctx.feedbackStatus or"",left,yy+128,cw,26,10,true)
-   elseif s.section==2 then
-    tracePanel(ctx,left,yy,cw,compact)
-   elseif s.section==3 then
-    row("raid_aura_member","Raid debuff check",ctx.raidCheckName or"No identified raid member",left,yy,cw,(ctx.raidCheckRows or 0)>1)
-    button("raid_aura_run",left,yy+33,cw,29,"Read without targeting this member",ctx.raidCheckAvailable==true and(ctx.raidCheckRows or 0)>0)
-    local r=ctx.raidCheckReport or{}
-    local matches=ctx.raidCheckSubjectMatches==true
-    line("raid_aura_status",r.cleanupPending and"Open the in-game Addon Settings and refresh your addons."or(not matches and"Not checked for this member. Choose Run."or((r.state or"ready")..": "..(r.reason or"Choose a member, then run the check."))),left,yy+66,cw,16,10,true)
-    local target=matches and r.targetUnchangedKnown and(r.targetUnchanged and"unchanged"or"CHANGED")or"unknown"
-    local remote=matches and r.nonTargetKnown and r.nonTarget and"yes"or"unknown"
-    line("raid_aura_target","Target: "..target.." | Non-target member: "..remote.." | Count: "..(matches and r.infoKnown and string.format("%.0f",r.count or 0)or"unknown"),left,yy+83,cw,16,10,true)
-    for i=1,4 do
-     local e=matches and r.entries and r.entries[i]
-     local value=e and("ID "..string.format("%.0f",e.id).." | time "..(e.remainingMsKnown and string.format("%.0f ms",e.remainingMs)or"unknown"))or(i==1 and"Compare with the original raid bar. Empty is inconclusive."or"")
-     line("raid_aura_entry_"..i,value,left,yy+100+(i-1)*18,cw,16,10,true)
-    end
-   else
-    row("raid_scan_policy","Scan balance",o.auras.scan_policy=="debuff_priority"and"Prioritise debuffs"or"Balanced",left,yy,cw)
-    row("reset_raid_alerts","Reset alert history","Reset history",left,yy+33,cw)
-   end
+   s.totalPages=1;s.section=1
+   row("raid_scan_policy","Scan balance",o.auras.scan_policy=="debuff_priority"and"Prioritise debuffs"or"Balanced",left,yy,cw)
+   row("reset_raid_alerts","Reset alert history","Reset history",left,yy+33,cw)
+   line("explain",string.format("Available readings  |  %d names  |  %d HP  |  %d mana",ctx.named or 0,ctx.hp or 0,ctx.mana or 0),left,yy+83,cw,22,12)
+   line("aura_status",ctx.auraStatus or"Aura coverage unknown",left,yy+111,cw,32,10,true)
+   line("feedback",ctx.feedbackStatus or"",left,yy+151,cw,26,10,true)
   end
   end
   if s.totalPages>1 then

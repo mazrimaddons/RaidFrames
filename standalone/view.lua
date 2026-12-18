@@ -1,6 +1,7 @@
 -- Native UI shell, built only from first-party source-observed widget contracts.
 -- Synthetic preview and an injected live group reader share this UI shell.
 local B=require("Mazrim_Raid_Frames/standalone/bridge")
+local PlayerInfo=require("Mazrim_Raid_Frames/standalone/player_info")
 local P=require("Mazrim_Raid_Frames/shared/presentation")
 local C=require("Mazrim_Raid_Frames/shared/controller")
 local R=require("Mazrim_Raid_Frames/shared/cell_renderer")
@@ -27,7 +28,7 @@ local StudioPalette=require("Mazrim_Raid_Frames/standalone/studio_palette")
 local Foundation=require("Mazrim_Raid_Frames/shared/foundation")
 local PARTY_VISIBILITY_EVENT="TOGGLE_RAID_FRAME_PARTY"
 local PARTY_VISIBILITY_RESYNC={TEAM_MEMBERS_CHANGED=true,ENTERED_WORLD=true}
-local V={colourPickerContract=Picker.contract==1 and Studio.colourPickerContract==1 and 1 or 0,roleIconToggleContract=Preferences.roleIconToggleContract==1 and R.roleIconToggleContract==1 and 1 or 0,alwaysShiftDragContract=C.alwaysShiftDragContract==1 and Studio.alwaysShiftDragContract==1 and 1 or 0,tooltipLayerContract=Studio.tooltipLayerContract==1 and 1 or 0,overhaulContract=Foundation.overhaulContract==1 and StudioPalette.overhaulContract==1 and C.overhaulContract==1 and P.overhaulContract==1 and Studio.overhaulContract==1 and R.tintCandidatesContract==1 and Auras.tintCandidatesContract==1 and R.visualOverhaulContract==1 and Preferences.overhaulContract==1 and S.overhaulContract==1 and S.managerDataContract==1 and StudioSkin.overhaulContract==1 and Colours.overhaulContract==1 and Watch.frameRulesContract==1 and Auras.frameRulesContract==1 and Library.frameRulesContract==1 and 1 or 0,raidAdapterContract=1,version="0.3.0",slotMetadataContract=R.offlineStatusContract==1 and 1 or 0,
+local V={colourPickerContract=Picker.contract==1 and Studio.colourPickerContract==1 and 1 or 0,roleIconToggleContract=Preferences.roleIconToggleContract==1 and R.roleIconToggleContract==1 and 1 or 0,alwaysShiftDragContract=C.alwaysShiftDragContract==1 and Studio.alwaysShiftDragContract==1 and 1 or 0,tooltipLayerContract=Studio.tooltipLayerContract==1 and 1 or 0,overhaulContract=Foundation.overhaulContract==1 and StudioPalette.overhaulContract==1 and C.overhaulContract==1 and P.overhaulContract==1 and Studio.overhaulContract==1 and R.tintCandidatesContract==1 and Auras.tintCandidatesContract==1 and R.visualOverhaulContract==1 and Preferences.overhaulContract==1 and S.overhaulContract==1 and S.managerDataContract==1 and StudioSkin.overhaulContract==1 and Colours.overhaulContract==1 and Watch.frameRulesContract==1 and Auras.frameRulesContract==1 and Library.frameRulesContract==1 and 1 or 0,raidAdapterContract=1,version="0.3.1",slotMetadataContract=R.offlineStatusContract==1 and 1 or 0,
   prioritySizeContract=C.prioritySizeContract==1 and P.prioritySizeContract==1 and Studio.prioritySizeContract==1 and S.prioritySizeContract==1 and Preferences.prioritySizeContract==1 and ProfileShare.prioritySizeContract==1 and 1 or 0,
   inputRecoveryContract=B.pointerSpaceContract==1 and type(B.mouse)=="function"and type(B.offset)=="function"
     and R.surfaceIsolationContract==1 and 1 or 0,
@@ -73,6 +74,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
   local iface=B.member(api,"Interface")
   local s={active=true,visible=false,built=false,owned={},effect_icons={},cells={},labels={},buttons={},cache={},
     handlers={},failed=false,paint_count=0,last_tick=nil,last_live=nil,cleanup_ok=true,hover_index=nil,input_epoch=0,selected_identity=nil}
+  s.playerInfo=PlayerInfo.new(api)
   local feedback=type(targetFeedback)=="table" and targetFeedback.nativeNameFeedbackContract==1 and targetFeedback or nil
   local probe=type(resourceProbe)=="table" and resourceProbe.contract==1 and resourceProbe or nil
   local probe_tick_failed=false
@@ -489,7 +491,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     end
     for _,o in pairs(s.buttons)do if s.cache[o]then s.cache[o].parent=nil end end
   end
-  function s.end_drag(commit)
+  function s.end_drag(commit,released)
     if not s.dragging then return true end
     if s.stopping_drag then return false end
     s.stopping_drag=true
@@ -503,9 +505,21 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
       local read,x,y=B.offset(api,s.root,owner_alive)
       if not owner_alive()then return true end
       local w,h=B.extent(api,owner_alive);if not owner_alive()then return true end
-      s.controller.screen(w,h)
-      if not read or not s.controller.setPosition(x,y) then s.drag_notice="Position read failed; prior placement kept."
-      else s.drag_notice="Position moved; Save settings to keep." end
+      local plan=s.controller.screen(w,h)
+      if not read or not plan then s.drag_notice="Could not read the frame position."
+      elseif x==plan.x and y==plan.y then return true
+      elseif not s.controller.setPosition(x,y) then s.drag_notice="Could not read the frame position."
+      elseif released and not s.reset_pending and not s.controller.resetPending()then
+        local view=s.controller.config.view
+        local ok,saved=pcall(s.storage.rememberPosition,view.x,view.y,owner_alive)
+        if not owner_alive()then return true end
+        if ok and saved then
+          s.drag_notice="Frame position saved. Use Save settings for other changes."
+        else
+          s.drag_notice="Frame moved, but saving its position could not be confirmed."
+          B.log(api,s.drag_notice)
+        end
+      else s.drag_notice="Frame moved for this session." end
     end
     return true
   end
@@ -530,7 +544,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     if s.member_drag then s.end_member_drag(true);return end
     if s.aux_drag then if s.end_aux_drag(true)then s.refresh();s.hover.block(s.last_hover_key)else s.fault()end;return end
     if not s.active or s.stopping_drag or not s.dragging then return end
-    if not s.end_drag(true) then s.fault();return end
+    if not s.end_drag(true,true) then s.fault();return end
     local resume=s.drag_resume_hover;s.drag_resume_hover=nil
     if resume and owner_alive()and s.visible and not s.settings_open then s.hover_enabled=s.hover.arm()==true end
     s.refresh()
@@ -1375,8 +1389,8 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
       s.controller.setOption("appearance","mode","custom");s.controller.setOption("appearance","theme",name:sub(7))
     elseif name=="appearance_role_icon"then s.controller.setOption("appearance","role_icon",not s.controller.config.options.appearance.role_icon)
     elseif name=="show_distance"then s.controller.setOption("appearance","show_distance",not s.controller.config.options.appearance.show_distance)
-    elseif name=="ind_target"or name=="ind_hover" then
-      local key=name=="ind_target"and"target"or"hover";s.controller.setOption("indicators",key,not s.controller.config.options.indicators[key])
+    elseif name=="ind_marks"or name=="ind_target"or name=="ind_hover" then
+      local key=name=="ind_marks"and"raid_marks"or name=="ind_target"and"target"or"hover";s.controller.setOption("indicators",key,not s.controller.config.options.indicators[key])
     elseif name=="health_styles"or name=="health_styles_back"then
       s.studio.healthStylesOpen=name=="health_styles";s.studio.section=1
     elseif name=="hatch_mode"then
@@ -1407,13 +1421,13 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
       width=whole_pixels(width,C.MIN_WIDTH,C.MAX_WIDTH);height=whole_pixels(height,C.MIN_HEIGHT,C.MAX_HEIGHT)
       if width and height and s.controller.setDimensions(width,height)then
         s.studio.setDimensions(width,height)
-        s.dimensions_notice="Frame size: "..width.." Ãƒâ€” "..height.." px. Save settings to keep it."
-      else s.dimensions_notice="Use whole pixels: width 40Ã¢â‚¬â€œ480; height 20Ã¢â‚¬â€œ100."end
+        s.dimensions_notice="Frame size "..width.." x "..height.." px. Save settings to keep it."
+      else s.dimensions_notice="Use whole pixels from 40 to 480 wide and 20 to 100 high."end
     elseif name=="frame_width_down"or name=="frame_width_up"or name=="frame_height_down"or name=="frame_height_up"then
       local key=name:find("width",1,true)and"width"or"height"
       local l=s.controller.config.settings[s.controller.config.view.layout]
       local delta=name:sub(-2)=="up"and 1 or -1
-      if s.controller.setDimension(key,l[key]+delta)then s.dimensions_notice="Frame size: "..l.width.." Ãƒâ€” "..l.height.." px. Save settings to keep it."end
+      if s.controller.setDimension(key,l[key]+delta)then s.dimensions_notice="Frame size "..l.width.." x "..l.height.." px. Save settings to keep it."end
     elseif name=="profile_store"then
       local n=s.studio.name();if not n or n==""then n=s.profile_name or"My healing setup"end
       n=Preferences.profileName(n)
@@ -1435,7 +1449,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
           if edit and s.cache[edit]then s.cache[edit].SetText=nil end
         end
         local layout=s.controller.config.settings.raid;s.studio.setDimensions(layout.width,layout.height)
-        s.dimensions_notice="Layout reset: original raid size 62 Ãƒâ€” 34 px, default spacing, columns and font. Save settings to keep it."
+        s.dimensions_notice="Restored 62 x 34 px raid frames with default spacing, columns and font. Save settings to keep it."
       end
     end
     if resumeHud and owner_alive()and s.visible and not s.settings_open then s.hover_enabled=s.hover.arm()==true end
@@ -1773,6 +1787,17 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
       local ok,v=call(o,"ClearAllTextures")
       if not owner_alive()or not ok or v==false then return false end
       ok,v=call(o,"AddTexture",path);return owner_alive()and ok and v~=false
+    end,
+    combatArt=function(parent)
+      if not owner_alive()then return nil end
+      local path=B.member(TEXTURE_PATH,"RAID")
+      if type(path)~="string"then return nil end
+      local ok,o=call(parent,"CreateNinePartDrawable",path,"overlay")
+      if not ok or not o then return nil end
+      local inset,a=call(o,"SetInset",7,7,7,7)
+      local coords,b=call(o,"SetCoords",87,123,15,15)
+      if not owner_alive()or not inset or a==false or not coords or b==false then call(o,"Show",false);return nil end
+      call(o,"EnablePick",false);call(o,"Clickable",false);return o
     end,
     healthArt=function(parent)
       if not owner_alive()then return nil end
@@ -2389,9 +2414,11 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
   local function paint_cell(cell,row,rect,display,hover,now)
     renderer_ui.parent=rect.panel=="priority"and s.priority_root or s.root
     local observed=s.effectLibrary.decorate(s.auraModel.frame(row.identity,now,s.controller.config.options.auras,s.controller.revision,s.controller.config.options.aura_icons.max_visible))
-    R.paint(cell,row,rect,display,hover,renderer_ui,s.controller.config.options,
-      {selected=s.controller.mode=="preview"and row.selected==true or(I.accepts(row.identity)and row.identity==s.selected_identity),
-        preview=s.controller.mode=="preview",auras=observed})
+    local state={selected=s.controller.mode=="preview"and row.selected==true or(I.accepts(row.identity)and row.identity==s.selected_identity),
+      preview=s.controller.mode=="preview",auras=observed}
+    s.playerInfo.apply(state,row)
+    R.paint(cell,row,rect,display,hover,renderer_ui,s.controller.config.options,state)
+    cell.combatActive=state.combat==true
   end
   local function remember_target_effects(sample,now)
     if sample.coverage~="observed"then return end
@@ -2552,12 +2579,13 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
   function s.sample_live(force)
     local now=B.now(api)
     if not now then
-      s.controller.live=s.live.unavailable("CLOCK_UNAVAILABLE");s.last_live=nil;return
+      s.playerInfo.reset();s.controller.live=s.live.unavailable("CLOCK_UNAVAILABLE");s.last_live=nil;return
     end
     if not force and s.last_live and now>=s.last_live and now-s.last_live<250 then return end
     s.last_live=now
     local ok,value=pcall(s.live.read)
     s.controller.live=ok and value or s.live.unavailable("READ_FAILED")
+    if owner_alive() then s.playerInfo.refresh(s.controller.live,now) end
     if localMarker and type(localMarker.clearAll)=="function" and type(value)=="table"
       and value.source=="raid" and value.membershipEmptyConfirmed==true
       and owner_alive() and localMarker.active() then
@@ -2841,8 +2869,8 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
         c.layer_icons=c.iconRenderGeneration;c.layer_material=c.materialID;c.layer_material_style=c.materialStyle
         local warning=c.visualState and c.visualState.lowHealth==true
         local warningStyle=s.controller.config.options.indicators.health_style
-        if c.layer_warning~=warning or c.layer_warning_style~=warningStyle then lowerPanels[panel]=true end
-        c.layer_warning=warning;c.layer_warning_style=warningStyle
+        if c.layer_combat~=c.combatActive or c.layer_warning~=warning or c.layer_warning_style~=warningStyle then lowerPanels[panel]=true end
+        c.layer_combat=c.combatActive;c.layer_warning=warning;c.layer_warning_style=warningStyle
       end
     else for _,c in ipairs(s.cells)do c.row=nil;c.rect=nil;show(c.root,false)end end
     s.last_hover_key=overKey
@@ -2939,7 +2967,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
       probe_call("stop")
       if s.last_tick~=false then
         s.last_tick=false
-        if s.controller.mode=="live" then s.controller.live=s.live.unavailable("CLOCK_UNAVAILABLE") end
+        if s.controller.mode=="live" then s.playerInfo.reset();s.controller.live=s.live.unavailable("CLOCK_UNAVAILABLE") end
         if s.visible then s.refresh() end
       end
       return
@@ -3471,6 +3499,21 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     if owner_alive()and s.driver==driver and not s.failed and type(register)=="function"and type(release)=="function"and type(attach)=="function"then
       s.handlers[driver][#s.handlers[driver]+1]="OnEvent"
       local attached,value=pcall(attach,driver,"OnEvent",function(first,event,channel,targetType,_,sender,message)
+        if first=="UNIT_COMBAT_STATE_CHANGED" or first=="SET_OVERHEAD_MARK" or first=="LOOTING_RULE_MASTER_CHANGED" then
+          event,channel,targetType=first,event,channel
+        end
+        if event=="UNIT_COMBAT_STATE_CHANGED" then
+          if not owner_alive() then return end
+          if channel==nil and targetType==nil then
+            local payload=arg
+            channel,targetType=B.member(payload,1),B.member(payload,2)
+          end
+          s.playerInfo.combat(channel,targetType)
+          return
+        elseif event=="SET_OVERHEAD_MARK" or event=="LOOTING_RULE_MASTER_CHANGED" then
+          if owner_alive() then s.playerInfo.changed() end
+          return
+        end
         if partyVisibility and owner_alive()then
           if first==PARTY_VISIBILITY_EVENT or PARTY_VISIBILITY_RESYNC[first]then
             event,channel,targetType=first,event,channel
@@ -3513,6 +3556,9 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
         s.profile_chat_attached=true
         local registered,result=pcall(register,driver,"TARGET_CHANGED")
         s.target_events_ready=registered and result~=false and owner_alive()
+        for _,event in ipairs({"UNIT_COMBAT_STATE_CHANGED","SET_OVERHEAD_MARK","LOOTING_RULE_MASTER_CHANGED"}) do
+          if owner_alive() then pcall(register,driver,event) end
+        end
         if partyVisibility and owner_alive()then
           pcall(register,driver,PARTY_VISIBILITY_EVENT)
           for name in pairs(PARTY_VISIBILITY_RESYNC)do
@@ -3550,7 +3596,7 @@ function V.new(api,liveAdapter,targetAttempt,targetFeedback,resourceProbe,ownerC
     s.closing=true
     s.raidAlerts.reset()
     s.auraModel.close()
-    s.effectLibrary.close();s.target_events_ready=false;s.target_dirty=false
+    s.playerInfo.reset();s.effectLibrary.close();s.target_events_ready=false;s.target_dirty=false
     -- Release callbacks first; retain the unfreed prefix for explicit retry.
     local function hide_panel(panel)
       if not panel then return true end

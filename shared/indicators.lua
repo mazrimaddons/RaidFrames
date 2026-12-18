@@ -32,7 +32,10 @@ function M.state(row,options,state,hover,showMana)
     if row.rangeKnown==true and finite(row.distanceM)and row.distanceM>=0 and row.distanceM>distance then alpha=dim end
   end
   if offline then hp=nil;mp=nil end
-  return {dead=dead,target=not dead and prefs.target==true and selected,
+  return {dead=dead,target=not offline and prefs.target==true and selected,
+    combat=not offline and not dead and state.combat==true,
+    loot=not offline and state.loot==true,
+    mark=not offline and prefs.raid_marks~=false and state.mark or nil,
     hover=not dead and prefs.hover==true and hover==true,
     lowHealth=not dead and prefs.low_health==true and not offline and hp~=nil and hp*100<=threshold(prefs.health_threshold,25),
     lowMana=not dead and prefs.low_mana==true and showMana==true and not offline and mp~=nil and mp*100<=threshold(prefs.mana_threshold,20),

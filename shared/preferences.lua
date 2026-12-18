@@ -96,7 +96,7 @@ function P.validateVisibility(raw)
 end
 function P.defaults()
   return {appearance={mode="native",theme="ellesmere",opacity=1,role_icon=false,show_distance=false},
-    indicators={target=true,hover=true,low_health=true,health_style="outline",health_threshold=25,low_mana=true,mana_threshold=20,hatch_mode="stripes",hatch_opacity=1},
+    indicators={target=true,hover=true,raid_marks=true,low_health=true,health_style="outline",health_threshold=25,low_mana=true,mana_threshold=20,hatch_mode="stripes",hatch_opacity=1},
     range={enabled=false,distance=30,alpha=0.5},input={click_target=true,click_modifier="none",return_target=false},
     auras=Watchlist.validate(nil),aura_icons={size=0,spacing=1,max_visible=3,position="bottom_right",timer_size=9,grouped=true,anchor={},positions={}},
     text_positions={name={},health={},distance={}},colours=Colours.defaults(),member_layout=MemberLayout.defaults(),alerts=MemberLayout.position()}
@@ -107,7 +107,7 @@ function P.validate(raw)
   local function section(v)if v==nil then return {}end;return v end
   local a=section(raw.appearance);local i=section(raw.indicators);local r=section(raw.range)
   local c=section(raw.input);local u=section(raw.auras);local icons=section(raw.aura_icons)
-  if not keys(a,{mode=true,theme=true,opacity=true,role_icon=true,show_distance=true})or not keys(i,{target=true,hover=true,low_health=true,health_style=true,health_threshold=true,low_mana=true,mana_threshold=true,hatch_mode=true,hatch_opacity=true})
+  if not keys(a,{mode=true,theme=true,opacity=true,role_icon=true,show_distance=true})or not keys(i,{target=true,hover=true,raid_marks=true,low_health=true,health_style=true,health_threshold=true,low_mana=true,mana_threshold=true,hatch_mode=true,hatch_opacity=true})
     or not keys(r,{enabled=true,distance=true,alpha=true})or not keys(c,{click_target=true,click_modifier=true,return_target=true})then return nil end
   if not keys(icons,{size=true,spacing=true,max_visible=true,position=true,timer_size=true,grouped=true,anchor=true,positions=true})then return nil end
   local iconSize=icons.size==nil and 0 or icons.size
@@ -121,7 +121,7 @@ function P.validate(raw)
   if not auras or not colours or not members or not alerts or not text then return nil end
   local out={appearance={mode=choice(a.mode,"native",{native=true,custom=true}),
     theme=theme(a.theme),opacity=number(a.opacity,1,0.15,1,false),role_icon=bool(a.role_icon,false),show_distance=bool(a.show_distance,false)},
-    indicators={target=bool(i.target,true),hover=bool(i.hover,true),low_health=bool(i.low_health,true),health_style=choice(i.health_style,"outline",{outline=true,badge=true,hatch=true}),
+    indicators={target=bool(i.target,true),hover=bool(i.hover,true),raid_marks=bool(i.raid_marks,true),low_health=bool(i.low_health,true),health_style=choice(i.health_style,"outline",{outline=true,badge=true,hatch=true}),
       health_threshold=number(i.health_threshold,25,1,100,true),low_mana=bool(i.low_mana,true),mana_threshold=number(i.mana_threshold,20,1,100,true),
       hatch_mode=choice(i.hatch_mode,"stripes",{stripes=true,solid=true,both=true}),hatch_opacity=number(i.hatch_opacity,1,0.1,1,false)},
     range={enabled=bool(r.enabled,false),distance=number(r.distance,30,5,150,true),alpha=number(r.alpha,0.5,0.15,1,false)},

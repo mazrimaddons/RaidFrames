@@ -11,7 +11,9 @@ function Renderer.textLayout(preferences, width, height, name, focused)
     local innerWidth = math.max(0,width-horizontalInset*2)
     -- Give every bar the same geometry, even for a one-letter name or a
     -- missing distance sample. Leave enough space for three digits and "m".
-    if preferences.distance and textHeight>=9 then
+    local singleLine=hasName and textHeight<textSize+math.min(12,textSize)+1
+    local roomForDistance=not singleLine or innerWidth>=math.min(12,textSize)*3+3+math.min(28,textSize*2)
+    if preferences.distance and textHeight>=9 and roomForDistance then
         local small=math.min(12,textSize)
         local stacked=hasName and textHeight>=textSize+small+1
         local meterWidth=math.ceil(small*3)
@@ -145,9 +147,12 @@ function Renderer.new(api, bridge, store, callbacks)
         call(object, "Clickable", false)
     end
 
-    local function label(parent, name, ellipsis)
+    local function label(parent, name, ellipsis, optional)
         local ok, object = call(interface, "CreateWidget", "label", name, parent)
-        if not ok or not object then failed = true; return end
+        if not ok or not object then
+            if not optional then failed=true end
+            return
+        end
         own(object)
         passive(object)
         local style = bridge.member(object, "style")
@@ -178,6 +183,7 @@ function Renderer.new(api, bridge, store, callbacks)
         if bar.pickable == enabled then return end
         bar.pickable = enabled
         call(bar.root, "EnablePick", enabled)
+        call(bar.root, "Clickable", enabled)
         call(bar.button, "EnablePick", enabled)
         call(bar.button, "Clickable", enabled)
         if not enabled then
@@ -188,6 +194,7 @@ function Renderer.new(api, bridge, store, callbacks)
 
     -- Keep widgets attached to their owners. Only their drawing order changes.
     local stack, dirty = {}, false
+    local marks, markOrder = {}, {}
     local function farther(a,b)
         if a.depth == b.depth then return a.index < b.index end
         return a.depth > b.depth
@@ -204,7 +211,20 @@ function Renderer.new(api, bridge, store, callbacks)
         -- Lower the nearest changed plate first, then put all farther plates
         -- behind it. Never promote a plate above another window, even while
         -- input is paused by an open menu. Unchanged ranks need no UI calls.
-        local changed=false
+        -- The marks sit below game windows but above even the nearest bar.
+        -- Their owners need not have visible or interactive plates.
+        local changed,count=false,0
+        for _,mark in pairs(marks) do
+            if mark.visible then count=count+1;markOrder[count]=mark end
+        end
+        for i=#markOrder,count+1,-1 do markOrder[i]=nil end
+        table.sort(markOrder,farther)
+        for rank=count,1,-1 do
+            local mark=markOrder[rank]
+            if mark.rank~=rank then changed=true end
+            if changed then call(mark.root,"Lower") end
+            mark.rank=rank
+        end
         for rank=n,1,-1 do
             local bar=stack[rank]
             if bar.rank~=rank then changed=true end
@@ -259,18 +279,20 @@ function Renderer.new(api, bridge, store, callbacks)
         return "other"
     end
 
-    local function activate(bar,key)
-        if disposed or callbacks.passive or not interactive or not bar.visible or not bar.pickable or not bar.row then return end
-        local row=frontRow(bar,bridge.mouse())
+    local function activate(bar)
+        if disposed or callbacks.passive or not interactive
+            or not bar.visible or not bar.pickable or not bar.row then return end
+        local scale=bridge.scale()
+        local x,y=bridge.mouse(scale)
+        local row=frontRow(bar,x,y)
         if not row or not row.selectable or (row.dead and not store.data.show_dead) then return end
         if preview or row.preview then
-            if preview and row.preview and row.practice and key=="left" and store.data.click and callbacks.practice then
-                callbacks.practice(row)
+            if preview and row.preview and row.practice and callbacks.practice then
+                callbacks.practice(row,x,y,scale)
             end
             return
         end
-        if key=="left" and store.data.click and callbacks.click then callbacks.click(row)
-        elseif key=="right" and store.data.right_toggle and callbacks.toggleHover then callbacks.toggleHover(row) end
+        if callbacks.click then callbacks.click(row,x,y,scale) end
     end
 
     local function makeBar(index)
@@ -315,20 +337,25 @@ function Renderer.new(api, bridge, store, callbacks)
         if not callbacks.parent then
             local pressed
             bind(button,"OnMouseDown",function(first,second)
+                if not bar.pickable then return end
                 -- Resolve the player before the plate can move or be restacked.
                 pressed=mouseKey(button,first,second)
-                if pressed=="left" then activate(bar,"left") end
                 -- Some native windows move to the front on mouse down.
-                if bar.visible and bar.pickable then bar.rank=nil;dirty=true end
+                if bar.visible and bar.pickable and (not pressed or pressed=="left" or #markOrder>0) then
+                    bar.rank=nil;dirty=true
+                end
+                if pressed and pressed~="left" then return false end
+                if pressed=="left" then activate(bar) end
             end)
             bind(button,"OnClick",function(first,second)
                 local down=pressed
                 pressed=nil
+                if not bar.pickable then return end
                 local key=mouseKey(button,first,second) or down or "left"
                 -- Some buttons only report a click. A typed left press has
                 -- already selected once, even if another player is here now.
-                if key=="left" and down=="left" then return end
-                activate(bar,key)
+                if key~="left" then return false end
+                if down~="left" then activate(bar) end
             end)
         end
         call(button, "RegisterForClicks", "LeftButton", true)
@@ -458,13 +485,8 @@ function Renderer.new(api, bridge, store, callbacks)
         if bar.depth~=depth then bar.depth=depth;dirty=true end
         local width, height = row.width, row.height
         if not place(bar.root, parent, row.x, row.y, width, height) then return false end
-        if bar.right ~= (preferences.right_toggle==true) then
-            local right = preferences.right_toggle==true
-            if right or bar.right then call(bar.button,"RegisterForClicks","RightButton",right) end
-            bar.right=right
-        end
-        local training=preview and row.preview and row.practice and (preferences.click or preferences.hover)
-        local live=not preview and not row.preview and (preferences.hover or preferences.click or preferences.right_toggle==true)
+        local training=preview and row.preview and row.practice
+        local live=not preview and not row.preview
         setPick(bar, interactive and not callbacks.passive and row.selectable==true
             and (not row.dead or preferences.show_dead) and (training or live)==true)
         -- Position always follows the current projection. Only repaint the skin when
@@ -517,6 +539,201 @@ function Renderer.new(api, bridge, store, callbacks)
         return show(bar.root, true)
     end
 
+    -- Reuse the game's own texture. Only the rectangles covered by this
+    -- renderer need restoring. The client keeps drawing the rest of the mark.
+    local atlas=bridge.member(TEXTURE_PATH,"OVERHEAD_MARK") or "ui/hud/overhead_mark.dds"
+    local function makeMark(index)
+        local ok,root=call(interface,"CreateEmptyWindow",prefix.."_mark_"..index,parent)
+        if not ok or not root then return end
+        own(root)
+        passive(root)
+        show(root,false)
+        call(root,"SetUILayer","game")
+        call(root,"SetCloseOnEscape",false)
+        local mark={root=root,index=index,parts={},sx=(index-1)%4*64,sy=math.floor((index-1)/4)*75}
+        marks[index]=mark
+        return mark
+    end
+    local function hideMark(mark)
+        if not mark.visible then return end
+        show(mark.root,false)
+        mark.visible,mark.rank=false,nil
+        dirty=true
+    end
+    local function imageVisible(image,v)
+        local state=remembered(image)
+        if state.visible==v then return true end
+        if not call(image,"SetVisible",v) and not call(image,"Show",v) then return false end
+        state.visible=v
+        return true
+    end
+
+    -- Each part is a non-overlapping portion of a 64 x 75 source tile,
+    -- scaled into the 48 x 54 rectangle measured on the game HUD.
+    local function drawPiece(mark,l,t,r,b)
+        local n=mark.count+1
+        local image=mark.parts[n]
+        if not image then
+            local ok,obj=call(mark.root,"CreateImageDrawable",atlas,"background")
+            if not ok or not obj then return false end
+            image=obj
+            mark.parts[n]=image
+            call(image,"SetTexture",atlas)
+            call(image,"SetColor",1,1,1,1)
+        end
+        local state=remembered(image)
+        if state.l~=l or state.t~=t or state.r~=r or state.b~=b then
+            local x,y=math.floor(l*64/48+.5),math.floor(t*75/54+.5)
+            local w,h=math.floor(r*64/48+.5)-x,math.floor(b*75/54+.5)-y
+            if not call(image,"SetCoords",mark.sx+x,mark.sy+y,w,h)
+                or not place(image,mark.root,l,t,r-l,b-t) then return false end
+            state.l,state.t,state.r,state.b=l,t,r,b
+        end
+        mark.count=n
+        return imageVisible(image,true)
+    end
+
+    -- Clip in tile space. Most marks have zero or one rectangle. When
+    -- multiple plates overlap, skip contained rectangles and draw each
+    -- covered pixel once, leaving genuine gaps to the original artwork.
+    local clips={}
+    local function intersections(sign,rows)
+        if preview then return 0,0,0,48,54 end
+        local n=0
+        local x,y=sign.x,sign.y
+        local left,top,right,bottom=48,54,0,0
+        for _,row in ipairs(rows) do
+            if row.x<x+48 and row.y<y+54 and row.x+row.width>x and row.y+row.height>y then
+                local l=math.max(0,math.floor(row.x-x+.5))
+                local t=math.max(0,math.floor(row.y-y+.5))
+                local r=math.min(48,math.floor(row.x+row.width-x+.5))
+                local b=math.min(54,math.floor(row.y+row.height-y+.5))
+                if l<r and t<b then
+                    if l==0 and t==0 and r==48 and b==54 then return 0,0,0,48,54 end
+                    if l<=left and t<=top and r>=right and b>=bottom then n=0 end
+                    n=n+1
+                    local clip=clips[n] or {}
+                    clip.l,clip.t,clip.r,clip.b=l,t,r,b
+                    clips[n]=clip
+                    left,top=math.min(l,left),math.min(t,top)
+                    right,bottom=math.max(r,right),math.max(b,bottom)
+                end
+            end
+        end
+        if n>0 then return n,left,top,right,bottom end
+    end
+    -- Every live plate is at least as wide as a mark (48 px). On any
+    -- scanline coverage can therefore only extend inward from either edge.
+    -- Store the two edges, then draw each run of identical rows once. This
+    -- avoids stacking translucent copies and splitting a fully covered tile
+    -- into dozens of pieces when many players stand on top of one another.
+    local leftEnd,rightStart={},{}
+    local function restore(mark,n,top,bottom)
+        for y=top,bottom do leftEnd[y],rightStart[y]=0,48 end
+        for i=1,n do
+            local c=clips[i]
+            if c.l==0 then
+                for y=c.t,c.b-1 do
+                    if leftEnd[y]<c.r then leftEnd[y]=c.r end
+                end
+            else
+                for y=c.t,c.b-1 do
+                    if rightStart[y]>c.l then rightStart[y]=c.l end
+                end
+            end
+        end
+        local l,r,lt,rt=0,48,top,top
+        for y=top,bottom do
+            local a,b=leftEnd[y],rightStart[y]
+            if a>=b then a,b=48,48 end
+            if l~=a then
+                if l>0 and not drawPiece(mark,0,lt,l,y) then return false end
+                l,lt=a,y
+            end
+            if r~=b then
+                if r<48 and not drawPiece(mark,r,rt,48,y) then return false end
+                r,rt=b,y
+            end
+        end
+        return true
+    end
+    local function paintMark(mark,sign,n,l,t,r,b,frame)
+        mark.count=0
+        if n then
+            if not place(mark.root,parent,sign.x,sign.y,48,54) then return false end
+            if n<=1 then
+                if not drawPiece(mark,l,t,r,b) then return false end
+            elseif not restore(mark,n,t,b) then return false end
+        end
+        -- With no overlap, hide the art but retain the empty, non-pickable
+        -- window's place in the stack until the mark leaves the scene.
+        -- Re-showing a window would require lowering every plate again.
+        for i=mark.count+1,#mark.parts do
+            if not imageVisible(mark.parts[i],false) then return false end
+        end
+        if mark.fallback then show(mark.fallback,false) end
+        if not show(mark.root,true) then return false end
+        local depth=sign.distance or math.huge
+        if not mark.visible or mark.depth~=depth then dirty=true end
+        mark.used,mark.visible,mark.depth=frame,true,depth
+        return true
+    end
+    -- A failed crop must not silently disable this sign until the next reload.
+    -- Keep a passive text fallback while the texture is unavailable.
+    local symbols={"1","2","3","4","5","6","7","8","9","Heart","Star","X"}
+    local retry={}
+    local function fallback(mark,sign,frame)
+        if not mark or not place(mark.root,parent,sign.x,sign.y,48,54) then return false end
+        for _,part in ipairs(mark.parts) do imageVisible(part,false) end
+        if not mark.fallback and not mark.triedLabel then
+            mark.triedLabel=true
+            local digit=label(mark.root,prefix.."_mark_text_"..mark.index,false,true)
+            if not digit then return false end
+            local symbol=symbols[mark.index]
+            font(digit,#symbol>1 and 14 or 33)
+            text(digit,symbol)
+            mark.fallback=digit
+        end
+        if not mark.fallback or not place(mark.fallback,mark.root,0,0,48,44) then return false end
+        if not show(mark.fallback,true) or not show(mark.root,true) then return false end
+        local depth=sign.distance or math.huge
+        if not mark.visible or mark.depth~=depth then dirty=true end
+        mark.used,mark.visible,mark.depth=frame,true,depth
+        return true
+    end
+    renderer.markStats={drawn=0,backups=0,failures=0}
+    local function paintMarks(rows,frame)
+        local stats=renderer.markStats
+        stats.drawn,stats.backups=0,0
+        if store.data.marks_above and not callbacks.parent and not callbacks.passive and rows.signs then
+            for _,sign in ipairs(rows.signs) do
+                local index=sign.index
+                local n,l,t,r,b=intersections(sign,rows)
+                local mark=marks[index]
+                if n then
+                    if not retry[index] or frame>=retry[index] then
+                        mark=mark or makeMark(index)
+                        if mark and paintMark(mark,sign,n,l,t,r,b,frame) then
+                            retry[index]=nil
+                            stats.drawn=stats.drawn+1
+                        else
+                            if not retry[index] then stats.failures=stats.failures+1 end
+                            retry[index]=frame+120
+                        end
+                    end
+                    if retry[index] and fallback(mark,sign,frame) then
+                        stats.backups=stats.backups+1
+                    end
+                elseif mark and mark.visible then
+                    paintMark(mark,sign,nil,nil,nil,nil,nil,frame)
+                end
+            end
+        end
+        for _,mark in pairs(marks) do
+            if mark.used~=frame then hideMark(mark) end
+        end
+    end
+
     -- Reserve visible owners before assigning freed slots. A different player
     -- leaving range must never shift every later click surface to a new owner.
     local byToken,frame,available={},0,{}
@@ -560,10 +777,13 @@ function Renderer.new(api, bridge, store, callbacks)
                     else bar=makeBar(#pool+1) end
                     if row.token then byToken[row.token]=bar end
                 end
-                if not bar or not paintBar(bar,row,hoveredId) then renderer.hide();return false end
+                if not bar or not paintBar(bar,row,hoveredId) then
+                    renderer.hide();return false
+                end
                 bar.used=frame
             end
         end
+        paintMarks(rows,frame)
         restack()
         if callbacks.count then callbacks.count(used) end
         return true
@@ -579,7 +799,8 @@ function Renderer.new(api, bridge, store, callbacks)
     end
 
     function renderer.hide()
-        byToken={};stack={}
+        byToken={};stack={};markOrder={}
+        for _,mark in pairs(marks) do hideMark(mark) end
         for _, bar in ipairs(pool) do clearBar(bar) end
     end
 

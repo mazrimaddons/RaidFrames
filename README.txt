@@ -10,6 +10,24 @@ Keep your raid organised and important information easy to see.
 - Native raid-management access, saved profiles and profile sharing.
 - A one-time welcome card for new installations.
 
+Version 0.3.1
+
+Shift-drag the main raid frames to move them. Your position now saves when you release the mouse and carries over when you switch characters. Other edits still wait for Save settings.
+
+Raid frames
+
+- A glowing red border shows when the game reports combat. If you use the low-health outline, it becomes an exclamation badge during combat so you can see both warnings.
+- Turn off Indicators > Show raid marks to hide numbers and symbols on the main and Priority grids. Overhead marks have their own setting.
+- A gold bag identifies the loot distributor. Fallen teammates keep their selection outline. Watched effects show stack counts when space permits.
+
+Overhead bars
+
+- Under Layout, choose Compact (86 x 32), Balanced (108 x 40) or Healer (128 x 50). Each shows the name above distance and HP, with a thin mana strip.
+- New setups use Balanced and Ally blue. Your saved layout and colours carry over. Visibility > Highlight Bloodlust follows the Bloodlust toggle, so a bar can turn purple before the player lands a hit.
+- Raid marks stay above overlapping bars without shifting other names. Bars and marks follow the camera more closely as you zoom.
+- Left-click anywhere on an exposed bar to select a teammate, even with hover off or your bag open. Dragging an item pauses targeting.
+- To turn the camera from a bar, hold Ctrl + Alt before right-dragging. Choose a single modifier under Targeting > Hold for camera if you prefer.
+
 Version 0.3.0
 
 Raid Frames now includes optional Overhead bars for party and raid members. Your saved raid layout and hover preference carry over. Nameplates start off.
@@ -20,7 +38,7 @@ Look for the gold NEW notice the first time hover setup opens. In Raid Frames se
 
 - Closer players appear in front when bars overlap. Left-click to select a player even with hover targeting off.
 - Adjust colours, size, health, mana and distance. The default range is 120 m.
-- Use Raid test to practise on moving bars without changing your real target.
+- Use Preview on screen to see the bars at full size.
 
 Optional hover shortcut
 
@@ -48,7 +66,7 @@ Large (160 x 60). You can also type a custom width from 40-480 px and height
 from 20-100 px.
 
 Existing layouts start with Match main frames. Click Save settings to
-keep your choice; saved and shared profiles include the Priority size. Priority
+keep your choice. Saved and shared profiles include the Priority size. Priority
 bars' hover and click areas follow their size, and raid management opens from
 the correct position when the Priority group has been moved.
 

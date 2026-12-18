@@ -1,12 +1,70 @@
 local Model = {}
 
+-- The tag's radial distance is measured at the unit's base. At close zoom
+-- even a centred tag can be much nearer to the camera. Convert a projected
+-- world point to forward depth using the measured 1440p focal length.
+local function forwardDepth(width,height,focal,px,py,pz)
+    if type(px)~="number" or type(py)~="number" or type(pz)~="number"
+        or not (px>0 and px<width and py>0 and py<height and pz>0 and pz<math.huge) then return end
+    local dx,dy=px-width/2,py-height/2
+    return pz/math.sqrt(1+(dx*dx+dy*dy)/(focal*focal))
+end
+
+local function lift(focal,depth)
+    if depth>0 and depth<math.huge then return .05*focal/math.max(.70,depth) end
+end
+
+-- Along the unit's vertical line, (screen X - centre X) * depth is constant.
+function Model.projectedRise(x,width,height,px,py,pz)
+    local focal=height*(778.89/1440)
+    local d=forwardDepth(width,height,focal,px,py,pz)
+    if d and x~=width/2 then return lift(focal,d*(px-width/2)/(x-width/2)) end
+end
+
+-- Near the vertical centre line the X ratio is unstable. Intersect the
+-- tag's viewing ray with the line through two points in camera Y/depth.
+function Model.verticalRise(x,y,width,height,span,px,py,pz,qx,qy,qz)
+    local focal=height*(778.89/1440)
+    local d0=forwardDepth(width,height,focal,px,py,pz)
+    if not d0 or math.abs(px-x)>.05*width then return end
+    local d1=forwardDepth(width,height,focal,qx,qy,qz)
+    if d1 then
+        local y0,y1=(py-height/2)*d0/focal,(qy-height/2)*d1/focal
+        local dd,dy=d1-d0,y1-y0
+        local denom=(y-height/2)*dd/focal-dy
+        -- The client can clamp an offscreen projection to a valid-looking
+        -- pixel. Reject it if the reconstructed spacing is no longer right.
+        if math.abs(dd*dd+dy*dy-span*span)<.04*span*span and math.abs(denom)>.02*span then
+            return lift(focal,(y0*d1-y1*d0)/denom)
+        end
+    end
+    -- A single point is useful here only when it nearly coincides with the tag.
+    if math.abs(py-y)<.08*height then return lift(focal,d0) end
+end
+
+local function smooth(t)
+    if t<=0 then return 0 end
+    if t>=1 then return 1 end
+    return t*t*(3-2*t)
+end
+
+-- The native 64 x 75 tiles draw at 48 x 54. The number's centre is
+-- 22 units from the top because the last part of the tile is the pointer.
+function Model.putSign(signs,n,index,id,x,centre,distance)
+    local sign=signs[n] or {}
+    sign.index,sign.id,sign.distance=index,id,distance
+    sign.x,sign.y=x-24,centre-22
+    signs[n]=sign
+end
+
 function Model.new(b, store)
     local m = {members={}, hovered=nil, targetRequests=0, status=""}
     local cache, cacheCount = {}, 0
     local flags, samples = {}, 0
     local hover, previousX, previousY
-    local numbered,checkNumbers,hasNumbers={},0,false
-    local hiddenNumbers={}
+    local numbered,checkNumbers={},0
+    local hiddenOwners={}
+    local hasNumbers=false
 
     local function idText(id)
         if type(id) == "number" then return string.format("%.0f", id) end
@@ -23,7 +81,7 @@ function Model.new(b, store)
         checkNumbers=samples+5
         numbered,hasNumbers={},false
         if not b.numberHolder then return end
-        for i=1,9 do
+        for i=1,12 do
             local holder=b.numberHolder(i)
             if holder then
                 numbered[idText(holder)]=i
@@ -33,7 +91,7 @@ function Model.new(b, store)
     end
     function m.clearFlags()
         flags={}
-        numbered,checkNumbers,hasNumbers,hiddenNumbers={},0,false,{}
+        numbered,checkNumbers,hasNumbers,hiddenOwners={},0,false,{}
     end
 
     -- Events refer to a unit ID, not a team slot. Only accept tracked IDs.
@@ -56,7 +114,7 @@ function Model.new(b, store)
         local teamIds, teamSlots, ownGroup = {}, {}, nil
         local needsRelations = (p.palette == "original" and p.original_colour == "auto")
             or (p.palette == "custom" and p.custom_mode == "relationship")
-        if p.show_team or needsRelations or hasNumbers then
+        if p.show_team or needsRelations or (p.marks_above and hasNumbers) then
             for index=1,50 do
                 local id = b.id("team" .. index)
                 teamIds[index] = id
@@ -124,21 +182,25 @@ function Model.new(b, store)
             end
         end
         if p.show_target then add("target", false) end
-        -- Hiding a bar does not hide the game's sign. Keep just the tokens
-        -- needed to protect those numbers without creating extra plates.
-        hiddenNumbers={}
-        if hasNumbers and #result>0 then
-            local function protect(token,id)
-                if id and numbered[idText(id)] and not seen[key(id)] then
-                    hiddenNumbers[#hiddenNumbers+1]={token=token,id=id}
-                    seen[key(id)]=true
-                end
+        -- Self and team plates can be switched off independently. Their
+        -- native marks can still be behind a different player's health bar.
+        hiddenOwners={}
+        if p.marks_above and hasNumbers then
+            local function hidden(token,id)
+                if not id or seen[key(id)] then return end
+                local index=numbered[idText(id)]
+                if not index or b.offline(token) then return end
+                seen[key(id)]=true
+                hiddenOwners[#hiddenOwners+1]={token=token,id=id,raidNumber=index,
+                    distance=id==own and 0 or b.distance(token)}
             end
-            if not p.show_self then protect("player",own) end
-            if not p.show_team then
-                for i,id in pairs(teamIds) do protect("team"..i,id) end
+            hidden("player",own)
+            for index=1,50 do
+                if teamIds[index] then hidden("team"..index,teamIds[index]) end
             end
-            if not p.show_target then protect("target",target) end
+            -- A marked target can be outside the group or have its own bar hidden.
+            -- Its sign can still be covered by a teammate's bar.
+            hidden("target",target)
         end
         if cacheCount > 150 then cache, cacheCount = {}, 0 end
         flags=nextFlags
@@ -146,65 +208,80 @@ function Model.new(b, store)
         return result
     end
 
-    -- The game renders numbers behind all UI widgets. Protect the glyph itself
-    -- instead of drawing a second number. The 9 in the 104 x 46 reference sits
-    -- about 40-80 UI pixels above the name anchor. Allow a little extra space.
-    local numberPoints={}
-    local halfWidth,above,below=22,84,34
-    local function addPoint(n,x,y)
-        n=n+1
-        local point=numberPoints[n] or {}
-        point.x,point.y=x,y
-        numberPoints[n]=point
-        return n
-    end
-    local function ascending(a,b) return a.y<b.y end
-    local function avoidNumbers(rows,n,screenHeight)
-        for i=#numberPoints,n+1,-1 do numberPoints[i]=nil end
-        if n>1 then table.sort(numberPoints,ascending) end
-        -- Nearest clear top above or below the intersecting numbers. Both
-        -- passes are bounded by nine signs, even when a raid is stacked.
-        for _,row in ipairs(rows) do
-            local left,right=row.x-halfWidth,row.x+row.width+halfWidth
-            local y,h=row.y,row.height
-            local down=y
-            for i=1,n do
-                local p=numberPoints[i]
-                if down+h<=p.y-above then break end
-                if left<p.x and p.x<right and down<p.y-below then down=p.y-below end
-            end
-            if down~=y then
-                local up=y
-                for i=n,1,-1 do
-                    local p=numberPoints[i]
-                    if up>=p.y-below then break end
-                    if left<p.x and p.x<right and up+h>p.y-above then up=p.y-above-h end
+    -- Keep the calibrated fit for distant units and clients without world
+    -- projection. Blend in the correction at either side and at close zoom.
+    local function anchors(token,x,y,depth,width,screenHeight,height)
+        if not depth then return y-height,y-59 end
+        local factor=(screenHeight/1440)/math.max(depth,1.7)
+        local nameCentre=y-15-43*factor
+        local signCentre=y-56-130*factor
+        if b.worldProjection and depth>0 and depth<10 and x>0 and x<width and y>0 and y<screenHeight then
+            local side=math.abs(x-width/2)/width
+            -- Follow the measured projection through 4.5 m for all bars.
+            -- Keep the same 6 m cutoff so distant plates need no extra reads.
+            local blend=1.5
+            local weight=math.max(smooth((6-depth)/blend),smooth((side-.15)/.18)*smooth((10-depth)/4))
+            if weight>0 then
+                -- Measured tags sat .47 to .59 m below UnitWorldPosition.
+                -- Start near the tag and take the second sample towards screen centre.
+                local rise
+                if side<.02 then
+                    local second=y<screenHeight/2 and -1.05 or -.05
+                    rise=Model.verticalRise(x,y,width,screenHeight,.5,b.worldProjection(token,-.55,second))
+                else
+                    rise=Model.projectedRise(x,width,screenHeight,b.worldProjection(token,-.55))
                 end
-                local fits=down+h+6<=screenHeight
-                if fits and (up<0 or down-y<=y-up) then row.y=down
-                elseif up>=0 then row.y=up end
+                if rise then
+                    nameCentre=nameCentre+weight*(y-15-rise-nameCentre)
+                    signCentre=signCentre+weight*(y-56.7-3*rise-signCentre)
+                end
             end
+        end
+        return nameCentre-height/2,signCentre
+    end
+    -- The native-only mode retains the old clearance for the owner alone.
+    local function leaveRoom(row,centre,screenHeight)
+        local top,bottom=centre-25,centre+25
+        -- Allow the owner's number to overlap near the bottom edge instead
+        -- of jumping an entire bar above the number.
+        if row.y<bottom and row.y+row.height>top and bottom+row.height+6<=screenHeight then
+            row.y=bottom
         end
     end
 
     -- The live driver can reuse the projected entries until the next roster sample.
     -- Independent callers still get immutable snapshots of earlier frames.
-    function m.frame(buffer)
+    function m.frame(buffer,scale)
         local p, result = store.data, buffer or {}
         for i=#result,1,-1 do result[i]=nil end
-        if not p.enabled then return result end
+        local signs,signCount=result.signs or {},0
+        result.signs=signs
+        if not p.enabled then
+            for i=#signs,1,-1 do signs[i]=nil end
+            return result
+        end
         local screenWidth, screenHeight = b.extent()
+        -- Screen extents are device pixels. Unit positions are already scaled.
+        scale=scale or b.scale()
+        screenWidth,screenHeight=screenWidth/scale,screenHeight/scale
         local target = b.id("target")
-        local pointCount=0
-        for _, member in ipairs(m.members) do
+        local count=#m.members
+        for i=1,count+#hiddenOwners do
+            local member=m.members[i] or hiddenOwners[i-count]
             local distant = member.distance and member.distance>p.range
-            local excluded = distant or (member.dead and not p.show_dead)
+            local excluded = i>count or (member.dead and not p.show_dead)
                 or (p.hide_full and member.hp and member.hp >= member.max_hp and member.id ~= target)
-            local x,y
-            if not excluded or member.raidNumber then x,y=b.position(member.token) end
+            local mark=p.marks_above and member.raidNumber
+            local x,y,depth
+            if not distant and (not excluded or mark) then x,y,depth=b.position(member.token) end
             if x and y and b.id(member.token)==member.id then
-                if member.raidNumber then pointCount=addPoint(pointCount,x,y) end
-                local top = y + p.offset - p.height
+                local top,signCentre=anchors(member.token,x,y,depth,screenWidth,screenHeight,p.height)
+                if mark and x+24>0 and x-24<screenWidth and signCentre+32>0 and signCentre-22<screenHeight then
+                    signCount=signCount+1
+                    Model.putSign(signs,signCount,mark,member.id,x,signCentre,
+                        member.relationship=="self" and 0 or member.distance)
+                end
+                top=top+p.offset
                 local left = x - p.width / 2
                 if not excluded and left >= 0 and top >= 0 and left+p.width <= screenWidth and top+p.height+6 <= screenHeight then
                     local row = buffer and member or {}
@@ -212,17 +289,14 @@ function Model.new(b, store)
                     row.x, row.y, row.width, row.height = left, top, p.width, p.height
                     row.native_x, row.native_y = x, y
                     row.target = member.id == target
+                    if row.raidNumber and not p.marks_above then
+                        leaveRoom(row,signCentre,screenHeight)
+                    end
                     result[#result+1] = row
                 end
             end
         end
-        if #result>0 then
-            for _,unit in ipairs(hiddenNumbers) do
-                local x,y=b.position(unit.token)
-                if x and y and b.id(unit.token)==unit.id then pointCount=addPoint(pointCount,x,y) end
-            end
-            if pointCount>0 then avoidNumbers(result,pointCount,screenHeight) end
-        end
+        for i=#signs,signCount+1,-1 do signs[i]=nil end
         return result
     end
 
@@ -262,7 +336,6 @@ function Model.new(b, store)
         if blocked or (not practice and not p.enabled) then m.cancelHover(); return end
         -- A click may still be waiting for the client to confirm its target.
         if not p.hover or not b.number(x) or not b.number(y)
-            or (b.modifier("control") and b.modifier("alt"))
             or (p.modifier ~= "none" and not b.modifier(p.modifier)) then
             releaseHover(); return
         end
