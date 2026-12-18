@@ -109,7 +109,10 @@ local function prepareDefaults()
  baseline.options.auras.target_buffs_only=nil
  baseline.options.auras.hot_helper_ids=nil
  baseline.options.member_layout.priority_size=nil
+ -- Keep the old fingerprint and only encode an explicit choice to hide marks.
+ baseline.options.indicators.raid_marks=nil
  fingerprint=hash(serial(baseline))
+ baseline.options.indicators.raid_marks=true
 end
 local function diff(value,default)
  if type(value)~="table"or type(default)~="table"then
